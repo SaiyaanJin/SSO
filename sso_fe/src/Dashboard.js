@@ -121,14 +121,14 @@ const applications = [
 	},
 	{
 		imageName: "CRMS.jpg",
-		linkTo: "https://crms.erldc.in/Codebook/accounts/login/",
+		linkTo: "https://crms.erldc.in/",
 		title: "CRMS-ERLDC",
 		desc: "Control Room Management System",
 		category: "Operations",
 		accent: "teal",
 		icon: "pi pi-desktop",
 		links: [
-			{ label: "Old CRMS", url: "https://crms.erldc.in/Codebook/accounts/login/", icon: "pi pi-history" },
+			{ label: "Old CRMS", url: "https://crms.erldc.in/", icon: "pi pi-history" },
 			{ label: "New CRMS", url: "http://10.3.230.130:8000/", icon: "pi pi-star" },
 		],
 	},
