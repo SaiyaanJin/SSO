@@ -1620,21 +1620,27 @@ def _send_audit_email(action_label, performer, target_name, target_id,
 
     def _send():
         try:
-            credentials = Credentials(settings.mail_user, settings.mail_password)
-            config = Configuration(server=settings.mail_server, credentials=credentials)
-            account = Account(
-                primary_smtp_address=settings.mail_from,
-                config=config,
-                autodiscover=False,
-                access_type=DELEGATE,
-            )
-            m = Message(
-                account=account,
+            # credentials = Credentials(settings.mail_user, settings.mail_password)
+            # config = Configuration(server=settings.mail_server, credentials=credentials)
+            # account = Account(
+            #     primary_smtp_address=settings.mail_from,
+            #     config=config,
+            #     autodiscover=False,
+            #     access_type=DELEGATE,
+            # )
+            # m = Message(
+            #     account=account,
+            #     subject=subject,
+            #     body=HTMLBody(html_body),
+            #     to_recipients=[AUDIT_EMAIL],
+            # )
+            # m.send()
+            send_mail(
+                to=[AUDIT_EMAIL],
                 subject=subject,
                 body=HTMLBody(html_body),
-                to_recipients=[AUDIT_EMAIL],
+                html=True
             )
-            m.send()
             logger.info("Audit email sent: %s on %s by %s", action_label, target_id, performer["id"])
         except Exception as exc:
             logger.exception("Failed to send audit email: %s", exc)
