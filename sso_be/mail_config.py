@@ -12,18 +12,18 @@ TENANT_ID = "e379b993-43bd-4731-bc19-6d53a41c53af"
 
 # Client ID: Identifies this specific Application registered in Azure
 CLIENT_ID = "131ae3cf-00cf-475a-80d4-574d25c24004"
-# CLIENT_ID = "180148c2-6907-4fbd-a414-78e5483b801b"
+# CLIENT_ID = "REDACTED"
 
 
 # Client Secret: The password/secret value generated for this App (Must keep confidential)
 # Make sure to copy the actual 'Value' column from Azure, not the 'Secret ID'.
 
-CLIENT_SECRET = "REDACTED"
 # CLIENT_SECRET = "REDACTED"
+CLIENT_SECRET = "REDACTED"
 
 # Mailbox to send emails from (Must be a valid email under your tenant)
-# SENDER = "alerts_erldc@grid-india.in"
-SENDER = "erldcoutagenotification@grid-india.in"
+SENDER = "alerts_erldc@grid-india.in"
+# SENDER = "erldcnotifications@grid-india.in"
 
 # ==========================================
 # 2. HELPER FUNCTION: GET ACCESS TOKEN
@@ -84,7 +84,7 @@ def send_mail(
 
     # Get Access Token
     token = get_access_token()
-    
+
     # Graph Endpoint
     url = f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail"
 
