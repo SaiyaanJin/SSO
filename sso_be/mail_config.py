@@ -67,6 +67,7 @@ def send_mail(
     attachments=None,
     html=True
 ):
+    
     """
     Send email using Microsoft Graph API.
 
@@ -83,7 +84,7 @@ def send_mail(
 
     # Get Access Token
     token = get_access_token()
-
+    
     # Graph Endpoint
     url = f"https://graph.microsoft.com/v1.0/users/{SENDER}/sendMail"
 
