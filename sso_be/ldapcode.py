@@ -15,6 +15,7 @@ import ldap
 from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 from ldap.filter import escape_filter_chars
+from mail_config import send_mail
 
 
 logging.basicConfig(
@@ -770,57 +771,124 @@ def _cleanup_expired_otps():
     for u in expired:
         del otp_store[u]
 
+# //old code 
+# def _send_otp_email(to_email, otp_code, username):
+#     """Send the OTP code to the user's email via Exchange (exchangelib)."""
+#     html_body = (
+#         '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;'
+#         'margin:0 auto;padding:32px;background:#f8fafc;border-radius:12px;">'
+#         '<div style="text-align:center;margin-bottom:24px;">'
+#         '<span style="display:inline-block;background:#0f766e;color:#fff;'
+#         'font-size:14px;font-weight:700;padding:6px 16px;border-radius:6px;'
+#         'letter-spacing:1px;">ERLDC SSO</span></div>'
+#         '<h2 style="color:#172033;font-size:20px;margin:0 0 8px;'
+#         'text-align:center;">Password Reset OTP</h2>'
+#         f'<p style="color:#667085;font-size:14px;text-align:center;'
+#         f'margin:0 0 28px;">Use the code below to reset the password for '
+#         f'<strong>{username}</strong></p>'
+#         '<div style="text-align:center;margin:0 0 28px;">'
+#         f'<span style="display:inline-block;font-size:32px;font-weight:800;'
+#         f'letter-spacing:8px;color:#0f766e;background:#e0f2f1;'
+#         f'padding:14px 28px;border-radius:10px;border:2px dashed #0f766e;">'
+#         f'{otp_code}</span></div>'
+#         f'<p style="color:#667085;font-size:13px;text-align:center;'
+#         f'margin:0 0 6px;">This code expires in '
+#         f'<strong>{settings.otp_expiry_seconds // 60} minutes</strong>.</p>'
+#         '<p style="color:#98a2b3;font-size:12px;text-align:center;'
+#         'margin:24px 0 0;">If you did not request this reset, '
+#         'please ignore this email.</p></div>'
+#     )
 
+#     try:
+#         credentials = Credentials(settings.mail_user, settings.mail_password)
+#         config = Configuration(
+#             server=settings.mail_server, credentials=credentials
+#         )
+#         account = Account(
+#             primary_smtp_address=settings.mail_from,
+#             config=config,
+#             autodiscover=False,
+#             access_type=DELEGATE,
+#         )
+#         m = Message(
+#             account=account,
+#             subject=f"ERLDC SSO \u2014 Password Reset OTP (User: {username})",
+#             body=HTMLBody(html_body),
+#             to_recipients=[to_email],
+#         )
+#         m.send()
+#         logger.info("OTP email sent to %s for user %s", _mask_email(to_email), username)
+#         return True
+#     except Exception as exc:
+#         logger.exception("Failed to send OTP email: %s", exc)
+#         return False
+
+# new code
 def _send_otp_email(to_email, otp_code, username):
-    """Send the OTP code to the user's email via Exchange (exchangelib)."""
+    """Send the OTP code to the user's email via Microsoft Graph API."""
+
     html_body = (
         '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;'
         'margin:0 auto;padding:32px;background:#f8fafc;border-radius:12px;">'
+
         '<div style="text-align:center;margin-bottom:24px;">'
         '<span style="display:inline-block;background:#0f766e;color:#fff;'
         'font-size:14px;font-weight:700;padding:6px 16px;border-radius:6px;'
-        'letter-spacing:1px;">ERLDC SSO</span></div>'
+        'letter-spacing:1px;">ERLDC SSO</span>'
+        '</div>'
+
         '<h2 style="color:#172033;font-size:20px;margin:0 0 8px;'
         'text-align:center;">Password Reset OTP</h2>'
+
         f'<p style="color:#667085;font-size:14px;text-align:center;'
         f'margin:0 0 28px;">Use the code below to reset the password for '
         f'<strong>{username}</strong></p>'
+
         '<div style="text-align:center;margin:0 0 28px;">'
         f'<span style="display:inline-block;font-size:32px;font-weight:800;'
         f'letter-spacing:8px;color:#0f766e;background:#e0f2f1;'
         f'padding:14px 28px;border-radius:10px;border:2px dashed #0f766e;">'
-        f'{otp_code}</span></div>'
+        f'{otp_code}</span>'
+        '</div>'
+
         f'<p style="color:#667085;font-size:13px;text-align:center;'
         f'margin:0 0 6px;">This code expires in '
         f'<strong>{settings.otp_expiry_seconds // 60} minutes</strong>.</p>'
+
         '<p style="color:#98a2b3;font-size:12px;text-align:center;'
         'margin:24px 0 0;">If you did not request this reset, '
-        'please ignore this email.</p></div>'
+        'please ignore this email.</p>'
+
+        '</div>'
     )
 
     try:
-        credentials = Credentials(settings.mail_user, settings.mail_password)
-        config = Configuration(
-            server=settings.mail_server, credentials=credentials
+        subject = f"ERLDC SSO — Password Reset OTP (User: {username})"
+
+        send_mail(
+            to=[to_email],
+            subject=subject,
+            body=html_body,
+            html=True
         )
-        account = Account(
-            primary_smtp_address=settings.mail_from,
-            config=config,
-            autodiscover=False,
-            access_type=DELEGATE,
+
+        logger.info(
+            "OTP email sent to %s for user %s",
+            _mask_email(to_email),
+            username
         )
-        m = Message(
-            account=account,
-            subject=f"ERLDC SSO \u2014 Password Reset OTP (User: {username})",
-            body=HTMLBody(html_body),
-            to_recipients=[to_email],
-        )
-        m.send()
-        logger.info("OTP email sent to %s for user %s", _mask_email(to_email), username)
+
         return True
+
     except Exception as exc:
-        logger.exception("Failed to send OTP email: %s", exc)
+        logger.exception(
+            "Failed to send OTP email to %s: %s",
+            _mask_email(to_email),
+            exc
+        )
         return False
+
+
 
 
 def _lookup_user_email(username):
