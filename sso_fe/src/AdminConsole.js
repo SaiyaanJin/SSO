@@ -30,7 +30,7 @@ const DEPARTMENTS = [
 	{ label: "Finance & Accounts (F&A)",    value: "F&A" },
 ];
 
-const EMPTY_FORM = { username: "", name: "", department: "", email: "", phone: "", password: "" };
+const EMPTY_FORM = { username: "", name: "", department: "", email: "", phone: "", title: "", description: "", password: "" };
 
 export default function AdminConsole() {
 	const navigate = useNavigate();
@@ -61,6 +61,58 @@ export default function AdminConsole() {
 	const [otpResult,     setOtpResult]     = useState(null);
 	const [lastRefresh,   setLastRefresh]   = useState(null); // Date object
 	const [copiedId,      setCopiedId]      = useState(null); // tracks which cell just copied
+
+	// Tab state: 'users' | 'computers' | 'sessions'
+	const [activeTab,             setActiveTab]             = useState("users");
+	const [computerDelDialog,     setComputerDelDialog]     = useState(false);
+	const [computerDetailDialog,  setComputerDetailDialog]  = useState(false);
+	const [computerDetailData,    setComputerDetailData]    = useState(null);
+
+	// Bulk operations
+	const [selectedRows,          setSelectedRows]          = useState([]);
+	const [bulkResultDialog,      setBulkResultDialog]      = useState(false);
+	const [bulkResult,            setBulkResult]            = useState(null);
+
+	// Group management
+	const [groupDialog,           setGroupDialog]           = useState(false);
+	const [allGroups,             setAllGroups]             = useState([]);
+	const [groupsLoading,         setGroupsLoading]         = useState(false);
+	const [groupSearchVal,        setGroupSearchVal]        = useState("");
+	const [groupActionLoading,    setGroupActionLoading]    = useState(false);
+
+	// Password-never-expires toggle
+	const [pwdExpiryDialog,       setPwdExpiryDialog]       = useState(false);
+	const [pwdExpiryTarget,       setPwdExpiryTarget]       = useState(null); // the user object
+
+	// Account expiry date
+	const [acctExpiryDialog,      setAcctExpiryDialog]      = useState(false);
+	const [acctExpiryDate,        setAcctExpiryDate]        = useState("");
+	const [acctExpiryLoading,     setAcctExpiryLoading]     = useState(false);
+
+	// Computer: machine-account reset
+	const [computerResetDialog,   setComputerResetDialog]   = useState(false);
+
+	// Computer: move OU
+	const [computerMoveDialog,    setComputerMoveDialog]    = useState(false);
+	const [computerMoveOu,        setComputerMoveOu]        = useState("");
+
+	// Active sessions
+	const [sessions,              setSessions]              = useState([]);
+	const [sessionsLoading,       setSessionsLoading]       = useState(false);
+	const [kickDialog,            setKickDialog]            = useState(false);
+	const [kickTarget,            setKickTarget]            = useState(null);
+
+	// Remote shutdown / restart
+	const [shutdownDialog,        setShutdownDialog]        = useState(false);
+	const [shutdownTarget,        setShutdownTarget]        = useState(null);
+	const [shutdownType,          setShutdownType]          = useState("shutdown"); // "shutdown" | "restart"
+	const [shutdownDelay,         setShutdownDelay]         = useState(30);
+	const [shutdownMessage,       setShutdownMessage]       = useState("");
+	const [shutdownForce,         setShutdownForce]         = useState(true);
+	const [shutdownConfirmText,   setShutdownConfirmText]   = useState("");
+	const [shutdownResultDialog,  setShutdownResultDialog]  = useState(false);
+	const [shutdownResult,        setShutdownResult]        = useState(null);
+	const [selectedComputers,     setSelectedComputers]     = useState([]);
 
 	const toastRef = useRef(null);
 
@@ -121,8 +173,12 @@ export default function AdminConsole() {
 		setGlobalFilterValue(value);
 	};
 
+	// Split raw users list into user accounts and computer accounts
+	const userAccounts     = users.filter(u => u.ObjectType !== "computer");
+	const computerAccounts = users.filter(u => u.ObjectType === "computer");
+
 	// Filtered user list based on quick-filter pill + dept dropdown
-	const filteredUsers = users.filter(u => {
+	const filteredUsers = userAccounts.filter(u => {
 		if (deptFilter && u.Department !== deptFilter) return false;
 		switch (quickFilter) {
 			case "active":   return u.Status === "Active";
@@ -134,12 +190,30 @@ export default function AdminConsole() {
 		}
 	});
 
+	// Filtered computer list based on dept dropdown only
+	const filteredComputers = computerAccounts.filter(c => {
+		if (deptFilter && c.Department !== deptFilter) return false;
+		switch (quickFilter) {
+			case "active":   return c.Status === "Active";
+			case "disabled": return c.Status === "Disabled";
+			default:         return true;
+		}
+	});
+
 	// ── Dialog helpers ──────────────────────────────────────────────────
 	const hideAll = () => {
 		setUserDialog(false); setPwdDialog(false); setDelDialog(false); setUnlockDialog(false);
 		setDetailDialog(false); setForceChangeDialog(false); setSendOtpDialog(false);
+		setComputerDelDialog(false); setComputerDetailDialog(false);
+		setGroupDialog(false); setPwdExpiryDialog(false); setAcctExpiryDialog(false);
+		setComputerResetDialog(false); setComputerMoveDialog(false);
+		setKickDialog(false); setBulkResultDialog(false);
+		setShutdownDialog(false); setShutdownResultDialog(false);
+		setShutdownTarget(null); setShutdownConfirmText(""); setShutdownMessage("");
+		setShutdownType("shutdown"); setShutdownDelay(30); setShutdownForce(true);
 		setSelectedUser(null); setFormData(EMPTY_FORM); setSubmitting(false);
-		setOtpResult(null);
+		setOtpResult(null); setComputerDetailData(null); setPwdExpiryTarget(null);
+		setAcctExpiryDate(""); setComputerMoveOu(""); setKickTarget(null);
 	};
 
 	const openNewUser = () => {
@@ -307,13 +381,310 @@ export default function AdminConsole() {
 		}
 	};
 
-	// ── Derived stats ────────────────────────────────────────────────────
-	const totalUsers    = users.length;
-	const activeUsers   = users.filter(u => u.Status === "Active").length;
-	const disabledUsers = users.filter(u => u.Status === "Disabled").length;
-	const lockedUsers   = users.filter(u => u.Locked).length;
-	const expiringUsers = users.filter(u => u.PwdExpiry !== null && u.PwdExpiry !== undefined && u.PwdExpiry > 0 && u.PwdExpiry <= 7).length;
-	const expiredUsers  = users.filter(u => u.PwdExpiry === 0).length;
+	// ── New: fetch sessions for active-sessions tab ────────────────────────
+	const fetchSessions = useCallback(async () => {
+		setSessionsLoading(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/active-sessions`, getHeaders());
+			setSessions(res.data.sessions || []);
+		} catch (err) {
+			toast("error", "Sessions Error", err.response?.data?.error || err.message);
+		} finally {
+			setSessionsLoading(false);
+		}
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	useEffect(() => {
+		if (activeTab === "sessions") fetchSessions();
+	}, [activeTab, fetchSessions]);
+
+	// ── New: kick session ──────────────────────────────────────────
+	const handleKickSession = async () => {
+		if (!kickTarget) return;
+		setSubmitting(true);
+		try {
+			await axios.post(`${API_BASE}/admin/active-sessions/${kickTarget.username}/kick`, {}, getHeaders());
+			toast("warn", "Session Terminated", `${kickTarget.username} has been logged out.`);
+			setKickDialog(false); setKickTarget(null);
+			fetchSessions();
+		} catch (err) {
+			toast("error", "Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── New: bulk operations ─────────────────────────────────────────
+	const handleBulkAction = async (action) => {
+		const usernames = selectedRows.map(u => u.Emp_id);
+		if (!usernames.length) return;
+		setSubmitting(true);
+		try {
+			const res = await axios.post(`${API_BASE}/admin/bulk`, { action, usernames }, getHeaders());
+			setBulkResult({ action, ...res.data });
+			setBulkResultDialog(true);
+			setSelectedRows([]);
+			fetchUsers();
+		} catch (err) {
+			toast("error", "Bulk Action Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── New: group management ────────────────────────────────────────
+	const openGroupDialog = async (user) => {
+		setSelectedUser(user);
+		setGroupDialog(true);
+		setGroupsLoading(true);
+		setGroupSearchVal("");
+		try {
+			const [groupsRes, detailRes] = await Promise.all([
+				axios.get(`${API_BASE}/admin/groups`, getHeaders()),
+				axios.get(`${API_BASE}/admin/users/${user.Emp_id}/detail`, getHeaders()),
+			]);
+			setAllGroups(groupsRes.data);
+			// Update detailData with fresh groups info
+			setDetailData(prev => ({ ...prev, Groups: detailRes.data.Groups || [] }));
+			setSelectedUser(prev => ({ ...prev, _groups: detailRes.data.Groups || [] }));
+		} catch (err) {
+			toast("error", "Failed to load groups", err.response?.data?.error || err.message);
+		} finally {
+			setGroupsLoading(false);
+		}
+	};
+
+	const handleAddToGroup = async (groupCn) => {
+		if (!selectedUser) return;
+		setGroupActionLoading(true);
+		try {
+			const res = await axios.post(
+				`${API_BASE}/admin/users/${selectedUser.Emp_id}/groups`,
+				{ group_cn: groupCn },
+				getHeaders()
+			);
+			if (res.data.status === "already_member") {
+				toast("info", "Already Member", res.data.message);
+			} else {
+				toast("success", "Group Added", res.data.message);
+				setSelectedUser(prev => ({ ...prev, _groups: [...(prev._groups || []), groupCn] }));
+			}
+		} catch (err) {
+			toast("error", "Failed", err.response?.data?.error || err.message);
+		} finally {
+			setGroupActionLoading(false);
+		}
+	};
+
+	const handleRemoveFromGroup = async (groupCn) => {
+		if (!selectedUser) return;
+		setGroupActionLoading(true);
+		try {
+			await axios.delete(
+				`${API_BASE}/admin/users/${selectedUser.Emp_id}/groups/${encodeURIComponent(groupCn)}`,
+				getHeaders()
+			);
+			toast("success", "Removed from Group", `${selectedUser.Name} removed from ${groupCn}`);
+			setSelectedUser(prev => ({ ...prev, _groups: (prev._groups || []).filter(g => g !== groupCn) }));
+		} catch (err) {
+			toast("error", "Failed", err.response?.data?.error || err.message);
+		} finally {
+			setGroupActionLoading(false);
+		}
+	};
+
+	// ── New: password-never-expires toggle ───────────────────────────
+	const handleTogglePwdExpiry = async (neverExpires) => {
+		if (!pwdExpiryTarget) return;
+		setSubmitting(true);
+		try {
+			await axios.post(
+				`${API_BASE}/admin/users/${pwdExpiryTarget.Emp_id}/toggle-pwd-expiry`,
+				{ never_expires: neverExpires },
+				getHeaders()
+			);
+			toast("success", "Password Expiry Updated",
+				neverExpires
+					? `Password set to never expire for ${pwdExpiryTarget.Name}`
+					: `Password will now follow domain policy for ${pwdExpiryTarget.Name}`
+			);
+			hideAll(); fetchUsers();
+		} catch (err) {
+			toast("error", "Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── New: account expiry date ─────────────────────────────────────
+	const openAcctExpiryDialog = async (user) => {
+		setSelectedUser(user);
+		setAcctExpiryLoading(true);
+		setAcctExpiryDialog(true);
+		setAcctExpiryDate("");
+		try {
+			const res = await axios.get(`${API_BASE}/admin/users/${user.Emp_id}/expiry-info`, getHeaders());
+			setAcctExpiryDate(res.data.expires_on || "");
+		} catch {
+			setAcctExpiryDate("");
+		} finally {
+			setAcctExpiryLoading(false);
+		}
+	};
+
+	const handleSetAcctExpiry = async () => {
+		if (!selectedUser) return;
+		setSubmitting(true);
+		try {
+			await axios.post(
+				`${API_BASE}/admin/users/${selectedUser.Emp_id}/set-expiry`,
+				{ expires_on: acctExpiryDate || null },
+				getHeaders()
+			);
+			toast("success", "Account Expiry Set",
+				acctExpiryDate ? `Account will expire on ${acctExpiryDate}` : "Account set to never expire"
+			);
+			hideAll(); fetchUsers();
+		} catch (err) {
+			toast("error", "Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── New: computer machine-account reset ───────────────────────────
+	const handleComputerReset = async () => {
+		if (!selectedUser) return;
+		setSubmitting(true);
+		try {
+			const res = await axios.post(
+				`${API_BASE}/admin/computers/${selectedUser.Emp_id}/reset`,
+				{},
+				getHeaders()
+			);
+			toast("warn", "Machine Account Reset", res.data.message);
+			hideAll();
+		} catch (err) {
+			toast("error", "Reset Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── New: computer OU move ─────────────────────────────────────────
+	const handleMoveComputer = async () => {
+		if (!selectedUser || !computerMoveOu) return;
+		setSubmitting(true);
+		try {
+			await axios.post(
+				`${API_BASE}/admin/computers/${selectedUser.Emp_id}/move`,
+				{ ou_code: computerMoveOu },
+				getHeaders()
+			);
+			toast("success", "Computer Moved", `${selectedUser.Name} moved to OU: ${computerMoveOu}`);
+			hideAll(); fetchUsers();
+		} catch (err) {
+			toast("error", "Move Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+
+	// ── Remote Shutdown / Restart ─────────────────────────────────────
+	const SHUTDOWN_DELAY_OPTIONS = [
+		{ label: "Immediate (0 s)",  value: 0 },
+		{ label: "30 seconds",       value: 30 },
+		{ label: "60 seconds",       value: 60 },
+		{ label: "2 minutes (120s)", value: 120 },
+	];
+
+	const openShutdownDialog = (computer, type = "shutdown") => {
+		setShutdownTarget(computer);
+		setShutdownType(type);
+		setShutdownDelay(30);
+		setShutdownMessage("");
+		setShutdownForce(true);
+		setShutdownConfirmText("");
+		setShutdownDialog(true);
+	};
+
+	const handleShutdownComputer = async () => {
+		if (!shutdownTarget) return;
+		const expectedName = shutdownTarget.Name?.replace(/\$$/, "");
+		if (shutdownConfirmText.trim() !== expectedName) {
+			toast("warn", "Confirmation Required", `Type "${expectedName}" exactly to confirm.`);
+			return;
+		}
+		setSubmitting(true);
+		try {
+			const res = await axios.post(
+				`${API_BASE}/admin/computers/${shutdownTarget.Emp_id}/shutdown`,
+				{ type: shutdownType, delay: shutdownDelay, message: shutdownMessage, force: shutdownForce },
+				getHeaders()
+			);
+			const actionLabel = shutdownType === "restart" ? "Restart" : "Shutdown";
+			toast("warn", `${actionLabel} Queued`, res.data.message || `${expectedName} will ${shutdownType} shortly.`);
+			hideAll();
+		} catch (err) {
+			toast("error", "Shutdown Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	const handleBulkShutdown = async (type) => {
+		if (!selectedComputers.length) return;
+		setSubmitting(true);
+		try {
+			const computer_ids = selectedComputers.map(c => c.Emp_id);
+			const res = await axios.post(
+				`${API_BASE}/admin/computers/bulk-shutdown`,
+				{ computer_ids, type, delay: shutdownDelay, message: shutdownMessage, force: shutdownForce },
+				getHeaders()
+			);
+			setShutdownResult({ type, ...res.data });
+			setShutdownResultDialog(true);
+			setSelectedComputers([]);
+		} catch (err) {
+			toast("error", "Bulk Shutdown Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// User account stats
+	const totalUsers    = userAccounts.length;
+	const activeUsers   = userAccounts.filter(u => u.Status === "Active").length;
+	const disabledUsers = userAccounts.filter(u => u.Status === "Disabled").length;
+	const lockedUsers   = userAccounts.filter(u => u.Locked).length;
+	const expiringUsers = userAccounts.filter(u => u.PwdExpiry !== null && u.PwdExpiry !== undefined && u.PwdExpiry > 0 && u.PwdExpiry <= 7).length;
+	const expiredUsers  = userAccounts.filter(u => u.PwdExpiry === 0).length;
+	// Computer account stats
+	const totalComputers    = computerAccounts.length;
+	const activeComputers   = computerAccounts.filter(c => c.Status === "Active").length;
+	const disabledComputers = computerAccounts.filter(c => c.Status === "Disabled").length;
+
+	// ── Computer action handlers ─────────────────────────────────────────
+	const handleDeleteComputer = async () => {
+		setSubmitting(true);
+		const name = selectedUser.Name;
+		try {
+			await axios.delete(`${API_BASE}/admin/users/${selectedUser.Emp_id}`, getHeaders());
+			toast("warn", "Computer Deleted", `${name} has been permanently removed from Active Directory.`);
+			hideAll(); fetchUsers();
+		} catch (err) {
+			toast("error", "Delete Failed", err.response?.data?.error || err.message);
+			setSubmitting(false);
+		}
+	};
+
+	const openComputerDetail = (computer) => {
+		setSelectedUser(computer);
+		setComputerDetailData(computer);
+		setComputerDetailDialog(true);
+	};
 
 	// ── Cell templates ───────────────────────────────────────────────────
 	const rowNumBody = (_, opts) => (
@@ -325,6 +696,27 @@ export default function AdminConsole() {
 			<i className="pi pi-user" />
 			{rowData.Name}
 			<i className="pi pi-external-link" style={{ fontSize: "0.6rem", opacity: 0.5 }} />
+		</span>
+	);
+
+	const computerNameBody = (rowData) => (
+		<span className="admin-name-cell admin-name-clickable" onClick={() => openComputerDetail(rowData)} title="Click to view computer details">
+			<i className="pi pi-desktop" style={{ color: "#0ea5e9" }} />
+			{rowData.Name.replace(/\$$/, "")}
+			<i className="pi pi-external-link" style={{ fontSize: "0.6rem", opacity: 0.5 }} />
+		</span>
+	);
+
+	const computerOsBody = (rowData) => (
+		<span style={{ fontSize: "0.78rem", color: "#475569" }}>
+			{rowData.OS || <span style={{ opacity: 0.4 }}>—</span>}
+			{rowData.OSVersion && <span style={{ display: "block", color: "#94a3b8", fontSize: "0.72rem" }}>{rowData.OSVersion}</span>}
+		</span>
+	);
+
+	const computerDnsBody = (rowData) => (
+		<span style={{ fontSize: "0.78rem", color: "#334155", fontFamily: "monospace" }}>
+			{rowData.DNSHostName || <span style={{ opacity: 0.4 }}>—</span>}
 		</span>
 	);
 
@@ -420,11 +812,15 @@ export default function AdminConsole() {
 		const handleActionsClick = (e) => {
 			const isActive = rowData.Status === "Active";
 			const items = [
-				{ label: "View Full Profile", icon: "pi pi-id-card",  command: () => openDetailPanel(rowData) },
-				{ label: "Edit User Details", icon: "pi pi-pencil",   command: () => openEditUser(rowData) },
-				{ label: "Reset Password",    icon: "pi pi-key",      command: () => openResetPwd(rowData) },
-				{ label: "Force Pwd Change",  icon: "pi pi-refresh",  className: "action-menu-disable", command: () => { setSelectedUser(rowData); setForceChangeDialog(true); } },
-				{ label: "Send Reset OTP",    icon: "pi pi-envelope", className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setOtpResult(null); setSendOtpDialog(true); } },
+				{ label: "View Full Profile",   icon: "pi pi-id-card",     command: () => openDetailPanel(rowData) },
+				{ label: "Edit User Details",   icon: "pi pi-pencil",      command: () => openEditUser(rowData) },
+				{ label: "Manage AD Groups",    icon: "pi pi-users",      className: "action-menu-enable", command: () => openGroupDialog(rowData) },
+				{ separator: true },
+				{ label: "Reset Password",      icon: "pi pi-key",         command: () => openResetPwd(rowData) },
+				{ label: "Force Pwd Change",    icon: "pi pi-refresh",    className: "action-menu-disable", command: () => { setSelectedUser(rowData); setForceChangeDialog(true); } },
+				{ label: "Pwd Never Expires",   icon: "pi pi-infinity",   className: "action-menu-enable",  command: () => { setPwdExpiryTarget(rowData); setPwdExpiryDialog(true); } },
+				{ label: "Set Account Expiry",  icon: "pi pi-calendar",   className: "action-menu-disable", command: () => openAcctExpiryDialog(rowData) },
+				{ label: "Send Reset OTP",      icon: "pi pi-envelope",   className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setOtpResult(null); setSendOtpDialog(true); } },
 				{ separator: true },
 				{
 					label:     "Unlock Account",
@@ -461,6 +857,46 @@ export default function AdminConsole() {
 		);
 	};
 
+	// ── Computer action menu ─────────────────────────────────────────────
+	const computerActionMenuRef = useRef(null);
+	const [computerMenuItems, setComputerMenuItems] = useState([]);
+
+	const computerActionBody = (rowData) => {
+		const handleClick = (e) => {
+			const isActive = rowData.Status === "Active";
+			const items = [
+				{ label: "View Details",        icon: "pi pi-desktop",     command: () => openComputerDetail(rowData) },
+				{ separator: true },
+				{
+					label:     isActive ? "Disable Computer" : "Enable Computer",
+					icon:      isActive ? "pi pi-ban" : "pi pi-check-circle",
+					className: isActive ? "action-menu-disable" : "action-menu-enable",
+					command:   () => toggleStatus(rowData),
+				},
+				{ label: "Reset Machine Account", icon: "pi pi-sync",    className: "action-menu-disable", command: () => { setSelectedUser(rowData); setComputerResetDialog(true); } },
+				{ label: "Move to OU",            icon: "pi pi-sitemap", className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setComputerMoveOu(""); setComputerMoveDialog(true); } },
+				{ separator: true },
+				{ label: "Shutdown Computer",     icon: "pi pi-power-off", className: "action-menu-shutdown", command: () => openShutdownDialog(rowData, "shutdown") },
+				{ label: "Restart Computer",      icon: "pi pi-refresh",   className: "action-menu-restart",  command: () => openShutdownDialog(rowData, "restart") },
+				{ separator: true },
+				{ label: "Delete Computer", icon: "pi pi-trash", className: "action-menu-delete", command: () => { setSelectedUser(rowData); setComputerDelDialog(true); } },
+			];
+			flushSync(() => setComputerMenuItems(items));
+			computerActionMenuRef.current?.show(e);
+		};
+		return (
+			<div className="action-cell">
+				<Button
+					label="Actions"
+					icon="pi pi-chevron-down"
+					iconPos="right"
+					className="admin-action-trigger admin-action-trigger--computer"
+					onClick={handleClick}
+				/>
+			</div>
+		);
+	};
+
 	// ── Table toolbar ─────────────────────────────────────────────────────
 	const deptFilterOptions = [
 		{ label: "All Departments", value: null },
@@ -475,14 +911,18 @@ export default function AdminConsole() {
 		<div style={{ background: "rgba(255,255,255,0.94)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(220,38,38,0.10)" }}>
 			<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 18px", gap: 10, flexWrap: "wrap" }}>
 				<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-					<Button label="Add New User" icon="pi pi-user-plus" className="admin-add-btn" onClick={openNewUser} />
-					<Button label="Export CSV" icon="pi pi-download" className="admin-export-btn" onClick={handleExportCsv} />
+					{activeTab === "users" && (
+						<Button label="Add New User" icon="pi pi-user-plus" className="admin-add-btn" onClick={openNewUser} />
+					)}
+					{activeTab === "users" && (
+						<Button label="Export CSV" icon="pi pi-download" className="admin-export-btn" onClick={handleExportCsv} />
+					)}
 					<Button
 						icon={loading ? "pi pi-spin pi-spinner" : "pi pi-refresh"}
 						className="admin-refresh-btn"
 						onClick={fetchUsers}
 						disabled={loading}
-						title={refreshLabel || "Refresh user list"}
+						title={refreshLabel || "Refresh list"}
 					/>
 					{refreshLabel && <span className="admin-refresh-ts"><i className="pi pi-clock" />{refreshLabel}</span>}
 				</div>
@@ -490,7 +930,7 @@ export default function AdminConsole() {
 					<Dropdown value={deptFilter} options={deptFilterOptions} onChange={e => setDeptFilter(e.value)} placeholder="All Departments" className="admin-dept-filter" />
 					<span className="admin-search">
 						<i className="pi pi-search" style={{ color: "#94a3b8" }} />
-						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder="Search name, ID, dept, email…" className="admin-search-input" />
+						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder="Search name, ID, dept…" className="admin-search-input" />
 						{globalFilterValue && (
 							<i className="pi pi-times" style={{ color: "#94a3b8", cursor: "pointer" }}
 								onClick={() => { setGlobalFilterValue(""); setFilters(f => ({ ...f, global: { value: null, matchMode: FilterMatchMode.CONTAINS } })); }}
@@ -501,14 +941,18 @@ export default function AdminConsole() {
 				</div>
 			</div>
 			<div className="admin-quick-filters">
-				{[
+				{(activeTab === "users" ? [
 					{ key: "all",      label: "All",          count: totalUsers },
 					{ key: "active",   label: "Active",       count: activeUsers },
 					{ key: "disabled", label: "Disabled",     count: disabledUsers },
 					{ key: "locked",   label: "Locked Out",   count: lockedUsers },
 					{ key: "expiring", label: "Expiring ≤7d", count: expiringUsers },
 					{ key: "expired",  label: "Pwd Expired",  count: expiredUsers },
-				].map(f => (
+				] : [
+					{ key: "all",      label: "All",      count: totalComputers },
+					{ key: "active",   label: "Active",   count: activeComputers },
+					{ key: "disabled", label: "Disabled", count: disabledComputers },
+				]).map(f => (
 					<button key={f.key} type="button"
 						className={`admin-qf-pill ${quickFilter === f.key ? "admin-qf-pill--active" : ""}`}
 						onClick={() => setQuickFilter(f.key)}>
@@ -596,14 +1040,18 @@ export default function AdminConsole() {
 					</div>
 				</div>
 				<div className="admin-hero-stats">
-					{[
-						{ key: "all",      label: "Total Accounts", count: totalUsers,    color: null },
+					{(activeTab === "users" ? [
+						{ key: "all",      label: "Total Users",    count: totalUsers,    color: null },
 						{ key: "active",   label: "Active",         count: activeUsers,   color: "#86efac" },
 						{ key: "disabled", label: "Disabled",        count: disabledUsers, color: "#fca5a5" },
 						{ key: "locked",   label: "Locked Out",      count: lockedUsers,   color: "#fbbf24" },
 						{ key: "expiring", label: "Expiring ≤7d",    count: expiringUsers, color: "#f97316" },
 						{ key: "expired",  label: "Pwd Expired",     count: expiredUsers,  color: "#f87171" },
-					].map(stat => (
+					] : [
+						{ key: "all",      label: "Total Computers", count: totalComputers,    color: null },
+						{ key: "active",   label: "Active",          count: activeComputers,   color: "#86efac" },
+						{ key: "disabled", label: "Disabled",         count: disabledComputers, color: "#fca5a5" },
+					]).map(stat => (
 						<button
 							key={stat.key}
 							type="button"
@@ -621,11 +1069,34 @@ export default function AdminConsole() {
 
 			{/* ── Workspace ────────────────────────────────────────────── */}
 			<section className="admin-workspace">
+
+				{/* ── Tab switcher ──────────────────────────────────────── */}
+				<div className="admin-tab-bar">
+					<button
+						type="button"
+						className={`admin-tab${activeTab === "users" ? " admin-tab--active" : ""}`}
+						onClick={() => { setActiveTab("users"); setQuickFilter("all"); setDeptFilter(null); }}
+					>
+						<i className="pi pi-users" />
+						User Accounts
+						<span className="admin-tab__badge">{loading ? "—" : totalUsers}</span>
+					</button>
+					<button
+						type="button"
+						className={`admin-tab admin-tab--computer${activeTab === "computers" ? " admin-tab--active" : ""}`}
+						onClick={() => { setActiveTab("computers"); setQuickFilter("all"); setDeptFilter(null); }}
+					>
+						<i className="pi pi-desktop" />
+						Computer Accounts
+						<span className="admin-tab__badge admin-tab__badge--computer">{loading ? "—" : totalComputers}</span>
+					</button>
+				</div>
+
 				<div className="admin-section-heading">
 					<div>
 						<p>Restricted — IT Department Only</p>
 						<h2>
-							User Directory
+							{activeTab === "users" ? "User Directory" : "Computer Directory"}
 							{quickFilter !== "all" && (
 								<span className="admin-filter-crumb">
 									<i className="pi pi-filter-fill" />
@@ -643,10 +1114,15 @@ export default function AdminConsole() {
 							)}
 						</h2>
 					</div>
-					<span>{loading ? "" : `${filteredUsers.length} of ${totalUsers} accounts`}</span>
+					<span>
+						{loading ? "" : activeTab === "users"
+							? `${filteredUsers.length} of ${totalUsers} users`
+							: `${filteredComputers.length} of ${totalComputers} computers`
+						}
+					</span>
 				</div>
 
-				{/* Single shared popup menu for all action triggers */}
+				{/* Single shared popup menu for all user action triggers */}
 				<Menu
 					model={menuItems}
 					popup
@@ -654,34 +1130,124 @@ export default function AdminConsole() {
 					appendTo={document.body}
 					className="admin-action-menu"
 				/>
+				{/* Shared popup menu for computer actions */}
+				<Menu
+					model={computerMenuItems}
+					popup
+					ref={computerActionMenuRef}
+					appendTo={document.body}
+					className="admin-action-menu"
+				/>
 
-				<DataTable
-					value={filteredUsers}
-					loading={loading}
-					filters={filters}
-					globalFilterFields={["Name", "Emp_id", "Department", "Mail", "Mobile", "Status", "PwdExpiry"]}
-					header={tableHeader}
-					emptyMessage={emptyMessage}
-					rowClassName={rowClassName}
-					paginator
-					rows={15}
-					rowsPerPageOptions={[15, 30, 50]}
-					stripedRows
-					showGridlines
-					sortMode="multiple"
-					className="admin-table"
-					style={{ borderRadius: "8px", overflow: "hidden", boxShadow: "0 18px 48px rgba(21,33,52,0.10)" }}
-				>
-					<Column header="#" body={rowNumBody} style={{ width: "3.5rem", textAlign: "center" }} />
-					<Column field="Name"       header="Employee Name"  body={nameBody}   sortable style={{ width: "18%" }} />
-					<Column field="Emp_id"     header="Username / ID"  body={empidBody}  sortable style={{ width: "10%" }} />
-					<Column field="Department" header="Department"      body={deptBody}   sortable style={{ width: "20%" }} />
-					<Column field="Mail"       header="E-Mail Address"  body={mailBody}   sortable style={{ width: "22%" }} />
-					<Column field="Mobile"     header="Phone"           sortable          style={{ width: "12%" }} />
-					<Column field="Status"     header="Status"          body={statusBody}    sortable align="center" style={{ width: "9%" }} />
-					<Column field="PwdExpiry"  header="Pwd Expiry"       body={pwdExpiryBody} sortable align="center" style={{ width: "9%" }} />
-					<Column header="Actions"   body={actionBody}         align="center"       style={{ width: "130px", minWidth: "130px" }} />
-				</DataTable>
+				{/* ── BULK TOOLBAR — Users ─────────────────────────────── */}
+				{activeTab === "users" && selectedRows.length > 0 && (
+					<div className="admin-bulk-bar">
+						<span className="admin-bulk-bar__count">
+							<i className="pi pi-check-square" />
+							{selectedRows.length} user{selectedRows.length !== 1 ? "s" : ""} selected
+						</span>
+						<div className="admin-bulk-bar__actions">
+							<button className="admin-bulk-btn admin-bulk-btn--enable"  onClick={() => handleBulkAction("enable")}         disabled={submitting}><i className="pi pi-check-circle" /> Enable All</button>
+							<button className="admin-bulk-btn admin-bulk-btn--disable" onClick={() => handleBulkAction("disable")}        disabled={submitting}><i className="pi pi-ban" /> Disable All</button>
+							<button className="admin-bulk-btn admin-bulk-btn--unlock"  onClick={() => handleBulkAction("unlock")}         disabled={submitting}><i className="pi pi-lock-open" /> Unlock All</button>
+							<button className="admin-bulk-btn admin-bulk-btn--warning" onClick={() => handleBulkAction("force_pwd_change")} disabled={submitting}><i className="pi pi-refresh" /> Force Pwd Change</button>
+						</div>
+						<button className="admin-bulk-bar__clear" onClick={() => setSelectedRows([])} title="Clear selection"><i className="pi pi-times" /></button>
+					</div>
+				)}
+
+				{/* ── BULK TOOLBAR — Computers (shutdown/restart) ────────── */}
+				{activeTab === "computers" && selectedComputers.length > 0 && (
+					<div className="admin-bulk-bar admin-bulk-bar--computers">
+						<span className="admin-bulk-bar__count">
+							<i className="pi pi-desktop" />
+							{selectedComputers.length} computer{selectedComputers.length !== 1 ? "s" : ""} selected
+						</span>
+						<div className="admin-bulk-bar__actions">
+							<button className="admin-bulk-btn admin-bulk-btn--shutdown" onClick={() => handleBulkShutdown("shutdown")} disabled={submitting}>
+								<i className="pi pi-power-off" /> Shutdown All Selected
+							</button>
+							<button className="admin-bulk-btn admin-bulk-btn--restart" onClick={() => handleBulkShutdown("restart")} disabled={submitting}>
+								<i className="pi pi-refresh" /> Restart All Selected
+							</button>
+						</div>
+						<button className="admin-bulk-bar__clear" onClick={() => setSelectedComputers([])} title="Clear selection"><i className="pi pi-times" /></button>
+					</div>
+				)}
+
+				{/* ── USER ACCOUNTS TABLE ─────────────────────────────── */}
+				{activeTab === "users" && (
+					<DataTable
+						value={filteredUsers}
+						loading={loading}
+						filters={filters}
+						globalFilterFields={["Name", "Emp_id", "Department", "Mail", "Mobile", "Status", "PwdExpiry"]}
+						header={tableHeader}
+						emptyMessage={emptyMessage}
+						rowClassName={rowClassName}
+						paginator
+						rows={15}
+						rowsPerPageOptions={[15, 30, 50]}
+						stripedRows
+						showGridlines
+						sortMode="multiple"
+						className="admin-table"
+						selection={selectedRows}
+						onSelectionChange={e => setSelectedRows(e.value)}
+						dataKey="Emp_id"
+						style={{ borderRadius: "8px", overflow: "hidden", boxShadow: "0 18px 48px rgba(21,33,52,0.10)" }}
+					>
+						<Column selectionMode="multiple" style={{ width: "3rem" }} />
+						<Column header="#" body={rowNumBody} style={{ width: "3rem", textAlign: "center" }} />
+						<Column field="Name"       header="Employee Name"  body={nameBody}   sortable style={{ width: "17%" }} />
+						<Column field="Emp_id"     header="Username / ID"  body={empidBody}  sortable style={{ width: "10%" }} />
+						<Column field="Department" header="Department"      body={deptBody}   sortable style={{ width: "18%" }} />
+						<Column field="Mail"       header="E-Mail Address"  body={mailBody}   sortable style={{ width: "20%" }} />
+						<Column field="Mobile"     header="Phone"           sortable          style={{ width: "10%" }} />
+						<Column field="Status"     header="Status"          body={statusBody}    sortable align="center" style={{ width: "9%" }} />
+						<Column field="PwdExpiry"  header="Pwd Expiry"       body={pwdExpiryBody} sortable align="center" style={{ width: "8%" }} />
+						<Column header="Actions"   body={actionBody}         align="center"       style={{ width: "130px", minWidth: "130px" }} />
+					</DataTable>
+				)}
+
+				{/* ── COMPUTER ACCOUNTS TABLE ─────────────────────────── */}
+				{activeTab === "computers" && (
+					<DataTable
+						value={filteredComputers}
+						loading={loading}
+						filters={filters}
+						globalFilterFields={["Name", "Emp_id", "Department", "DNSHostName", "OS", "Status"]}
+						header={tableHeader}
+						emptyMessage={
+							<div className="admin-empty admin-empty--good">
+								<i className="pi pi-desktop" />
+								<p>No computer accounts found.</p>
+							</div>
+						}
+						rowClassName={(rowData) => rowData.Status === "Disabled" ? "admin-row--disabled" : ""}
+						paginator
+						rows={15}
+						rowsPerPageOptions={[15, 30, 50]}
+						stripedRows
+						showGridlines
+						sortMode="multiple"
+						className="admin-table admin-table--computers"
+						selection={selectedComputers}
+						onSelectionChange={e => setSelectedComputers(e.value)}
+						dataKey="Emp_id"
+						style={{ borderRadius: "8px", overflow: "hidden", boxShadow: "0 18px 48px rgba(14,165,233,0.10)" }}
+					>
+						<Column selectionMode="multiple" style={{ width: "3rem" }} />
+						<Column header="#"              body={rowNumBody}         style={{ width: "3.5rem", textAlign: "center" }} />
+						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "18%" }} />
+						<Column field="Emp_id"          header="Account Name"     body={empidBody}        sortable style={{ width: "12%" }} />
+						<Column field="Department"      header="OU / Department"  body={deptBody}         sortable style={{ width: "16%" }} />
+						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "20%" }} />
+						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "17%" }} />
+						<Column field="Status"          header="Status"          body={statusBody}       sortable align="center" style={{ width: "9%" }} />
+						<Column header="Actions"        body={computerActionBody} align="center"          style={{ width: "130px", minWidth: "130px" }} />
+					</DataTable>
+				)}
 			</section>
 
 			{/* ── Create / Edit Dialog ─────────────────────────────────── */}
@@ -711,6 +1277,14 @@ export default function AdminConsole() {
 				<div className="admin-field">
 					<label>Department {isEdit && <span style={{ color: '#64748b', fontWeight: 400, textTransform: 'none', fontSize: '0.78rem' }}>(changing moves user to new OU)</span>}</label>
 					<Dropdown value={formData.department} options={DEPARTMENTS} onChange={e => setFormData({ ...formData, department: e.value })} placeholder="Select a Department" />
+				</div>
+				<div className="admin-field">
+					<label>Job Title</label>
+					<InputText value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} placeholder="e.g. Senior Engineer (IT)" />
+				</div>
+				<div className="admin-field">
+					<label>Description</label>
+					<InputText value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} placeholder="e.g. System Administrator" />
 				</div>
 				<div className="admin-field">
 					<label>Email Address</label>
@@ -950,6 +1524,550 @@ export default function AdminConsole() {
 					</>
 				)}
 			</Dialog>
+
+			{/* ── Computer Delete Confirm Dialog ───────────────────── */}
+			<Dialog
+				visible={computerDelDialog}
+				style={{ width: "440px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-trash" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Delete Computer Account</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				<div className="admin-confirm-box">
+					<i className="pi pi-exclamation-triangle" />
+					<div>
+						<strong>This action cannot be undone.</strong>
+						<p>The computer account <b>{selectedUser?.Name}</b> ({selectedUser?.Emp_id}) will be permanently removed from Active Directory.</p>
+						<p style={{ marginTop: 6, fontSize: "0.82rem", color: "#64748b" }}>
+							<i className="pi pi-desktop" style={{ marginRight: 4, color: "#0ea5e9" }} />
+							{selectedUser?.DNSHostName || "No DNS hostname recorded"}
+						</p>
+					</div>
+				</div>
+				<div className="admin-dialog-footer">
+					<Button label="Cancel — Keep Account" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Delete Permanently" icon="pi pi-trash" className="admin-confirm-danger" onClick={handleDeleteComputer} loading={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Computer Detail Dialog ───────────────────────────── */}
+			<Dialog
+				visible={computerDetailDialog}
+				style={{ width: "520px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-desktop" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Computer Details — {computerDetailData?.Name?.replace(/\$$/, "")}</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				{computerDetailData && (
+					<div className="admin-detail-grid">
+						{[
+							["Account Name",     computerDetailData.Emp_id,                             "pi-id-badge"],
+							["Computer Name",    computerDetailData.Name?.replace(/\$$/, "") || "—",    "pi-desktop"],
+							["OU / Department",  computerDetailData.Department,                         "pi-building"],
+							["DNS Hostname",     computerDetailData.DNSHostName || "—",                 "pi-globe"],
+							["Operating System", computerDetailData.OS || "—",                          "pi-microsoft"],
+							["OS Version",       computerDetailData.OSVersion || "—",                   "pi-info-circle"],
+							["Account Status",   computerDetailData.Status + (computerDetailData.Locked ? " (Locked)" : ""), "pi-shield"],
+						].map(([label, val, icon]) => (
+							<div key={label} className="admin-detail-row">
+								<span className="admin-detail-label"><i className={`pi ${icon}`} />&nbsp;{label}</span>
+								<span className="admin-detail-val">{val}</span>
+							</div>
+						))}
+					</div>
+				)}
+				<div className="admin-dialog-footer">
+					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} />
+				</div>
+			</Dialog>
+
+			{/* ── Manage AD Groups Dialog ────────────────────────────── */}
+			<Dialog
+				visible={groupDialog}
+				style={{ width: "560px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-users" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>AD Group Membership — {selectedUser?.Name}</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				<div style={{ marginBottom: 14 }}>
+					<span className="admin-search" style={{ width: "100%" }}>
+						<i className="pi pi-search" style={{ color: "#94a3b8" }} />
+						<InputText
+							value={groupSearchVal}
+							onChange={e => setGroupSearchVal(e.target.value)}
+							placeholder="Search AD groups…"
+							style={{ width: "100%" }}
+						/>
+					</span>
+				</div>
+
+				<div style={{ maxHeight: "320px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+					{groupsLoading ? (
+						<div style={{ padding: 30, textAlign: "center", color: "#64748b" }}><i className="pi pi-spin pi-spinner" style={{ fontSize: "1.4rem" }} /></div>
+					) : (
+						allGroups
+							.filter(g => !groupSearchVal || g.CN.toLowerCase().includes(groupSearchVal.toLowerCase()))
+							.map(g => {
+								const isMember = (selectedUser?._groups || []).includes(g.CN);
+								return (
+									<div key={g.CN} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderBottom: "1px solid #f1f5f9" }}>
+										<div>
+											<strong style={{ fontSize: "0.88rem", color: "#0f172a" }}>{g.CN}</strong>
+											{g.Description && <span style={{ display: "block", fontSize: "0.76rem", color: "#64748b" }}>{g.Description}</span>}
+										</div>
+										{isMember ? (
+											<Button
+												label="Remove"
+												icon="pi pi-minus-circle"
+												className="p-button-outlined p-button-danger p-button-sm"
+												onClick={() => handleRemoveFromGroup(g.CN)}
+												loading={groupActionLoading}
+											/>
+										) : (
+											<Button
+												label="Add"
+												icon="pi pi-plus-circle"
+												className="p-button-outlined p-button-success p-button-sm"
+												onClick={() => handleAddToGroup(g.CN)}
+												loading={groupActionLoading}
+											/>
+										)}
+									</div>
+								);
+							})
+					)}
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Done" icon="pi pi-check" className="admin-save-btn" onClick={hideAll} />
+				</div>
+			</Dialog>
+
+			{/* ── Password Never Expires Dialog ───────────────────────── */}
+			<Dialog
+				visible={pwdExpiryDialog}
+				style={{ width: "440px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-infinity" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Password Expiry Policy</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				<div className="admin-confirm-box" style={{ background: "rgba(14,165,233,0.07)", borderColor: "rgba(14,165,233,0.25)" }}>
+					<i className="pi pi-user" style={{ fontSize: "1.4rem", color: "#0284c7" }} />
+					<div>
+						<strong>{pwdExpiryTarget?.Name}</strong>
+						<p>Current setting: <b>{pwdExpiryTarget?.PwdExpiry === null ? "Never Expires" : "Normal Domain Policy"}</b></p>
+					</div>
+				</div>
+
+				<p style={{ fontSize: "0.88rem", color: "#475569", margin: "14px 0" }}>Choose password expiry rule for this user:</p>
+
+				<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+					<Button
+						label="Set Password to Never Expire"
+						icon="pi pi-infinity"
+						className="admin-save-btn"
+						style={{ background: "linear-gradient(135deg, #0284c7, #0369a1)" }}
+						onClick={() => handleTogglePwdExpiry(true)}
+						loading={submitting}
+					/>
+					<Button
+						label="Follow Normal Domain Expiry Policy"
+						icon="pi pi-clock"
+						className="p-button-outlined p-button-secondary"
+						onClick={() => handleTogglePwdExpiry(false)}
+						loading={submitting}
+					/>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Set Account Expiry Date Dialog ──────────────────────── */}
+			<Dialog
+				visible={acctExpiryDialog}
+				style={{ width: "420px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-calendar" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Set Account Expiry Date</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				<div className="admin-field">
+					<label>Expiry Date (YYYY-MM-DD)</label>
+					<InputText
+						type="date"
+						value={acctExpiryDate}
+						onChange={e => setAcctExpiryDate(e.target.value)}
+						disabled={acctExpiryLoading}
+					/>
+					<small style={{ color: "#64748b", marginTop: 4, display: "block" }}>Leave blank to remove expiry (account never expires).</small>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Save Expiry Date" icon="pi pi-check" className="admin-save-btn" onClick={handleSetAcctExpiry} loading={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Bulk Operations Result Dialog ──────────────────────── */}
+			<Dialog
+				visible={bulkResultDialog}
+				style={{ width: "480px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-check-square" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Bulk Action Completed</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				{bulkResult && (
+					<div>
+						<div className="admin-confirm-box" style={{ background: "rgba(16,185,129,0.08)", borderColor: "rgba(16,185,129,0.25)" }}>
+							<i className="pi pi-check-circle" style={{ color: "#059669", fontSize: "1.6rem" }} />
+							<div>
+								<strong>{bulkResult.success?.length || 0} accounts updated successfully</strong>
+								{bulkResult.failed?.length > 0 && (
+									<p style={{ color: "#dc2626", marginTop: 4 }}>⚠ {bulkResult.failed.length} failed.</p>
+								)}
+							</div>
+						</div>
+
+						{bulkResult.failed?.length > 0 && (
+							<div style={{ marginTop: 12, maxHeight: 150, overflowY: "auto" }}>
+								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed Users:</strong>
+								{bulkResult.failed.map(f => (
+									<div key={f.username} style={{ fontSize: "0.78rem", color: "#64748b" }}>
+										• {f.username}: {f.error}
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+
+				<div className="admin-dialog-footer">
+					<Button label="Done" icon="pi pi-check" className="admin-save-btn" onClick={hideAll} />
+				</div>
+			</Dialog>
+
+			{/* ── Computer Machine Account Reset Dialog ──────────────── */}
+			<Dialog
+				visible={computerResetDialog}
+				style={{ width: "440px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-sync" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Reset Machine Account</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				<div className="admin-confirm-box" style={{ background: "rgba(14,165,233,0.07)", borderColor: "rgba(14,165,233,0.25)" }}>
+					<i className="pi pi-desktop" style={{ color: "#0284c7" }} />
+					<div>
+						<strong>{selectedUser?.Name}</strong>
+						<p style={{ marginTop: 4, fontSize: "0.82rem", color: "#334155" }}>
+							This will generate a new machine trust password for the computer account in AD.
+							The computer will be forced to re-negotiate domain trust on next startup.
+						</p>
+					</div>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Reset Machine Account" icon="pi pi-sync" className="admin-save-btn" style={{ background: "linear-gradient(135deg, #0284c7, #0369a1)" }} onClick={handleComputerReset} loading={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Move Computer OU Dialog ───────────────────────────── */}
+			<Dialog
+				visible={computerMoveDialog}
+				style={{ width: "440px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-sitemap" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Move Computer to OU</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				<div className="admin-field">
+					<label>Target Department / OU *</label>
+					<Dropdown
+						value={computerMoveOu}
+						options={DEPARTMENTS}
+						onChange={e => setComputerMoveOu(e.value)}
+						placeholder="Select target OU"
+					/>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Move Computer" icon="pi pi-sitemap" className="admin-save-btn" style={{ background: "linear-gradient(135deg, #0284c7, #0369a1)" }} onClick={handleMoveComputer} loading={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Kick Session Confirm Dialog ───────────────────────── */}
+			<Dialog
+				visible={kickDialog}
+				style={{ width: "420px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-sign-out" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Terminate SSO Session</span>
+					</div>
+				}
+				modal
+				className="admin-dialog"
+				onHide={hideAll}
+			>
+				<div className="admin-confirm-box">
+					<i className="pi pi-exclamation-triangle" />
+					<div>
+						<strong>Force Logout {kickTarget?.username}?</strong>
+						<p>This will invalidate their active session. The user will be required to log in again on their next request.</p>
+					</div>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Force Logout" icon="pi pi-sign-out" className="admin-confirm-danger" onClick={handleKickSession} loading={submitting} />
+				</div>
+			</Dialog>
+
+			{/* ── Remote Shutdown / Restart Dialog ──────────────────── */}
+			<Dialog
+				visible={shutdownDialog}
+				style={{ width: "520px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{
+							display: "inline-flex", alignItems: "center", justifyContent: "center",
+							width: 40, height: 40, borderRadius: 10,
+							background: shutdownType === "restart" ? "rgba(251,146,60,0.28)" : "rgba(220,38,38,0.28)",
+							fontSize: "1.2rem"
+						}}>
+							<i className={shutdownType === "restart" ? "pi pi-refresh" : "pi pi-power-off"} style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>
+							{shutdownType === "restart" ? "Remote Restart" : "Remote Shutdown"} — {shutdownTarget?.Name?.replace(/\$$/, "")}
+						</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				{/* Target info */}
+				<div className="admin-confirm-box shutdown-warning-box">
+					<i className="pi pi-desktop" style={{ fontSize: "1.6rem", color: "#ea580c" }} />
+					<div>
+						<strong style={{ color: "#9a3412" }}>{shutdownTarget?.Name?.replace(/\$$/, "")}</strong>
+						<p style={{ marginTop: 3, fontSize: "0.82rem", color: "#7c3500" }}>
+							<i className="pi pi-globe" style={{ marginRight: 4 }} />
+							{shutdownTarget?.DNSHostName || "No DNS hostname recorded"}
+						</p>
+						<p style={{ marginTop: 2, fontSize: "0.80rem", color: "#7c3500" }}>
+							<i className="pi pi-microsoft" style={{ marginRight: 4 }} />
+							{shutdownTarget?.OS || "Unknown OS"}
+						</p>
+					</div>
+				</div>
+
+				{/* Type toggle */}
+				<div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+					<button
+						type="button"
+						className={`shutdown-type-btn${shutdownType === "shutdown" ? " shutdown-type-btn--active shutdown-type-btn--active-shutdown" : ""}`}
+						onClick={() => setShutdownType("shutdown")}
+					>
+						<i className="pi pi-power-off" />
+						Shutdown
+					</button>
+					<button
+						type="button"
+						className={`shutdown-type-btn${shutdownType === "restart" ? " shutdown-type-btn--active shutdown-type-btn--active-restart" : ""}`}
+						onClick={() => setShutdownType("restart")}
+					>
+						<i className="pi pi-refresh" />
+						Restart
+					</button>
+				</div>
+
+				{/* Delay */}
+				<div className="admin-field">
+					<label>Grace Period (delay before {shutdownType})</label>
+					<Dropdown
+						value={shutdownDelay}
+						options={SHUTDOWN_DELAY_OPTIONS}
+						onChange={e => setShutdownDelay(e.value)}
+						style={{ width: "100%" }}
+					/>
+				</div>
+
+				{/* Broadcast message */}
+				<div className="admin-field">
+					<label>Broadcast Message to User <span style={{ color: "#94a3b8", fontWeight: 400, textTransform: "none", fontSize: "0.78rem" }}>(optional — displayed on target PC before {shutdownType})</span></label>
+					<InputText
+						value={shutdownMessage}
+						onChange={e => setShutdownMessage(e.target.value)}
+						placeholder={`e.g. System will ${shutdownType} in ${shutdownDelay}s — save your work.`}
+					/>
+				</div>
+
+				{/* Force flag */}
+				<div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18, padding: "10px 14px", borderRadius: 8, background: shutdownForce ? "rgba(220,38,38,0.07)" : "rgba(100,116,139,0.06)", border: "1px solid", borderColor: shutdownForce ? "rgba(220,38,38,0.22)" : "rgba(100,116,139,0.18)" }}>
+					<input
+						id="shutdown-force-toggle"
+						type="checkbox"
+						checked={shutdownForce}
+						onChange={e => setShutdownForce(e.target.checked)}
+						style={{ width: 16, height: 16, cursor: "pointer", accentColor: "#dc2626" }}
+					/>
+					<label htmlFor="shutdown-force-toggle" style={{ cursor: "pointer", fontSize: "0.88rem", fontWeight: 700, color: shutdownForce ? "#b91c1c" : "#475569", margin: 0 }}>
+						Force close all running applications <span style={{ fontWeight: 400, color: "#64748b" }}>(/f flag — apps won't get a chance to save)</span>
+					</label>
+				</div>
+
+				{/* Double-confirm guard */}
+				<div className="admin-field" style={{ borderTop: "1px solid rgba(220,38,38,0.14)", paddingTop: 16, marginTop: 4 }}>
+					<label style={{ color: "#dc2626" }}>
+						<i className="pi pi-exclamation-triangle" style={{ marginRight: 6 }} />
+						Type <strong style={{ fontFamily: "monospace" }}>{shutdownTarget?.Name?.replace(/\$$/, "")}</strong> to confirm
+					</label>
+					<InputText
+						value={shutdownConfirmText}
+						onChange={e => setShutdownConfirmText(e.target.value)}
+						placeholder="Type the computer name exactly…"
+						style={{ borderColor: shutdownConfirmText === shutdownTarget?.Name?.replace(/\$$/, "") ? "#16a34a" : undefined }}
+					/>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button
+						label={shutdownType === "restart" ? "Restart Now" : "Shutdown Now"}
+						icon={shutdownType === "restart" ? "pi pi-refresh" : "pi pi-power-off"}
+						className={shutdownType === "restart" ? "admin-save-btn" : "admin-confirm-danger"}
+						style={shutdownType === "restart" ? { background: "linear-gradient(135deg, #ea580c, #c2410c)", borderColor: "#ea580c" } : {}}
+						onClick={handleShutdownComputer}
+						loading={submitting}
+						disabled={shutdownConfirmText.trim() !== shutdownTarget?.Name?.replace(/\$$/, "")}
+					/>
+				</div>
+			</Dialog>
+
+			{/* ── Shutdown Bulk-Result Dialog ─────────────────────────── */}
+			<Dialog
+				visible={shutdownResultDialog}
+				style={{ width: "500px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-power-off" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Bulk {shutdownResult?.type === "restart" ? "Restart" : "Shutdown"} — Results</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				{shutdownResult && (
+					<div>
+						<div className="admin-confirm-box" style={{ background: "rgba(234,88,12,0.07)", borderColor: "rgba(234,88,12,0.28)", marginBottom: 16 }}>
+							<i className="pi pi-power-off" style={{ color: "#ea580c", fontSize: "1.6rem" }} />
+							<div>
+								<strong style={{ color: "#9a3412" }}>{shutdownResult.success?.length || 0} machine{shutdownResult.success?.length !== 1 ? "s" : ""} queued for {shutdownResult.type === "restart" ? "restart" : "shutdown"}</strong>
+								{shutdownResult.failed?.length > 0 && (
+									<p style={{ color: "#dc2626", marginTop: 4, fontSize: "0.85rem" }}>⚠ {shutdownResult.failed.length} machine{shutdownResult.failed.length !== 1 ? "s" : ""} failed.</p>
+								)}
+							</div>
+						</div>
+
+						{shutdownResult.success?.length > 0 && (
+							<div style={{ marginBottom: 12 }}>
+								<strong style={{ fontSize: "0.8rem", color: "#15803d" }}>✓ Queued Successfully:</strong>
+								<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+									{shutdownResult.success.map(id => (
+										<span key={id} className="admin-dept-badge" style={{ borderColor: "rgba(21,128,61,0.26)", background: "rgba(21,128,61,0.08)", color: "#15803d" }}>{id}</span>
+									))}
+								</div>
+							</div>
+						)}
+
+						{shutdownResult.failed?.length > 0 && (
+							<div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid rgba(220,38,38,0.18)", borderRadius: 8, padding: "10px 12px" }}>
+								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed Machines:</strong>
+								{shutdownResult.failed.map(f => (
+									<div key={f.id} style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 4 }}>
+										• <strong>{f.id}</strong>: {f.error}
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+				<div className="admin-dialog-footer">
+					<Button label="Done" icon="pi pi-check" className="admin-save-btn" onClick={hideAll} />
+				</div>
+			</Dialog>
 		</main>
 	);
 }
+

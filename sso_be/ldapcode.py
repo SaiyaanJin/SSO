@@ -1701,7 +1701,8 @@ def admin_get_users():
             "(objectClass=user)",
             ["cn", "distinguishedName", "mail", "sAMAccountName", "telephoneNumber",
              "userAccountControl", "lockoutTime",
-             "pwdLastSet", "msDS-UserPasswordExpiryTimeComputed"],
+             "pwdLastSet", "msDS-UserPasswordExpiryTimeComputed",
+             "dNSHostName", "operatingSystem", "operatingSystemVersion"],
         )
         users = []
         for dn, attrs in result:
@@ -1716,6 +1717,9 @@ def admin_get_users():
                 pass
             disabled = bool(uac & 2)
 
+            # Detect computer/workstation trust accounts (bit 0x1000) and DCs (0x2000)
+            is_computer = bool(uac & 0x1000) or bool(uac & 0x2000)
+
             # lockoutTime > 0 means locked
             lockout_raw = first_attr(attrs, "lockoutTime", "0")
             locked = False
@@ -1724,42 +1728,44 @@ def admin_get_users():
             except (ValueError, TypeError):
                 pass
 
-            # ── Password expiry ──────────────────────────────────────────
+
+            # ── Password expiry (users only — skip for computer accounts) ────────
             pwd_expiry_days = None  # default: unknown / never expires
 
-            never_expires_flag = bool(uac & 0x10000)  # DONT_EXPIRE_PASSWORD
+            if not is_computer:
+                never_expires_flag = bool(uac & 0x10000)  # DONT_EXPIRE_PASSWORD
 
-            if not never_expires_flag:
-                # 1. Try the pre-computed attribute first (handles Fine-Grained PSO)
-                computed_raw = first_attr(attrs, "msDS-UserPasswordExpiryTimeComputed", "")
-                computed_ok = False
-                if computed_raw and computed_raw not in ("0", "9223372036854775807"):
-                    try:
-                        expiry_ft = int(computed_raw)
-                        if expiry_ft != 9223372036854775807:
-                            expiry_ts = (expiry_ft - _EPOCH_DIFF) / 10_000_000
-                            delta_days = int((expiry_ts - now_ts) // 86400)
-                            pwd_expiry_days = max(delta_days, 0)
-                            computed_ok = True
-                    except (ValueError, OverflowError, OSError):
-                        pass
+                if not never_expires_flag:
+                    # 1. Try the pre-computed attribute first (handles Fine-Grained PSO)
+                    computed_raw = first_attr(attrs, "msDS-UserPasswordExpiryTimeComputed", "")
+                    computed_ok = False
+                    if computed_raw and computed_raw not in ("0", "9223372036854775807"):
+                        try:
+                            expiry_ft = int(computed_raw)
+                            if expiry_ft != 9223372036854775807:
+                                expiry_ts = (expiry_ft - _EPOCH_DIFF) / 10_000_000
+                                delta_days = int((expiry_ts - now_ts) // 86400)
+                                pwd_expiry_days = max(delta_days, 0)
+                                computed_ok = True
+                        except (ValueError, OverflowError, OSError):
+                            pass
 
-                # 2. Manual fallback: pwdLastSet + domain maxPwdAge
-                if not computed_ok and max_pwd_age_seconds is not None:
-                    pwd_last_raw = first_attr(attrs, "pwdLastSet", "0")
-                    try:
-                        pwd_last = int(pwd_last_raw)
-                        if pwd_last == 0:
-                            pwd_expiry_days = 0  # must change at next logon
-                        else:
-                            last_ts = (pwd_last - _EPOCH_DIFF) / 10_000_000
-                            expiry_ts = last_ts + max_pwd_age_seconds
-                            delta_days = int((expiry_ts - now_ts) // 86400)
-                            pwd_expiry_days = max(delta_days, 0)
-                    except (ValueError, OverflowError, OSError):
-                        pass
-                # If computed_ok is False and max_pwd_age_seconds is None,
-                # pwd_expiry_days stays None (domain never expires).
+                    # 2. Manual fallback: pwdLastSet + domain maxPwdAge
+                    if not computed_ok and max_pwd_age_seconds is not None:
+                        pwd_last_raw = first_attr(attrs, "pwdLastSet", "0")
+                        try:
+                            pwd_last = int(pwd_last_raw)
+                            if pwd_last == 0:
+                                pwd_expiry_days = 0  # must change at next logon
+                            else:
+                                last_ts = (pwd_last - _EPOCH_DIFF) / 10_000_000
+                                expiry_ts = last_ts + max_pwd_age_seconds
+                                delta_days = int((expiry_ts - now_ts) // 86400)
+                                pwd_expiry_days = max(delta_days, 0)
+                        except (ValueError, OverflowError, OSError):
+                            pass
+                    # If computed_ok is False and max_pwd_age_seconds is None,
+                    # pwd_expiry_days stays None (domain never expires).
 
             users.append({
                 "Name":       first_attr(attrs, "cn"),
@@ -1771,7 +1777,13 @@ def admin_get_users():
                 "Status":     "Disabled" if disabled else "Active",
                 "Locked":     locked,
                 "PwdExpiry":  pwd_expiry_days,  # int (days left) | null
+                "ObjectType": "computer" if is_computer else "user",
+                # Computer-specific fields (empty string for user accounts)
+                "DNSHostName": first_attr(attrs, "dNSHostName"),
+                "OS":          first_attr(attrs, "operatingSystem"),
+                "OSVersion":   first_attr(attrs, "operatingSystemVersion"),
             })
+
 
         # --- Cache write ---
         _admin_users_cache.set("all", users)
@@ -1871,12 +1883,16 @@ def admin_modify_user(username):
                 return json_error(move_error, 500)
             dn = new_dn
 
-        # Step 3: Update non-RDN attributes (email, phone)
+        # Step 3: Update non-RDN attributes (email, phone, title, description)
         attr_updates = {}
         if "email" in body:
             attr_updates["mail"] = body["email"]
         if "phone" in body:
             attr_updates["telephoneNumber"] = body["phone"]
+        if "title" in body:
+            attr_updates["title"] = body["title"]
+        if "description" in body:
+            attr_updates["description"] = body["description"]
         if attr_updates:
             error_msg = _modify_user_adsi(dn, attr_updates)
             if error_msg:
@@ -1888,11 +1904,15 @@ def admin_modify_user(username):
         new_dept_val  = new_dept  or old.get("dept", "")
         new_email_val = body.get("email", old.get("email", ""))
         new_phone_val = body.get("phone", old.get("phone", ""))
+        new_title_val = body.get("title", old.get("title", ""))
+        new_desc_val  = body.get("description", old.get("description", ""))
         for field, old_v, new_v in [
-            ("Full Name",  old.get("name", ""),  new_name_val),
-            ("Department", old.get("dept", ""),  new_dept_val),
-            ("Email",      old.get("email", ""), new_email_val),
-            ("Phone",      old.get("phone", ""), new_phone_val),
+            ("Full Name",   old.get("name", ""),        new_name_val),
+            ("Department",  old.get("dept", ""),        new_dept_val),
+            ("Email",       old.get("email", ""),       new_email_val),
+            ("Phone",       old.get("phone", ""),       new_phone_val),
+            ("Job Title",   old.get("title", ""),       new_title_val),
+            ("Description", old.get("description", ""), new_desc_val),
         ]:
             if old_v != new_v:
                 diff_rows.append((field, old_v, new_v))
@@ -2741,6 +2761,820 @@ def get_attendance_punch():
         logger.error("AMS proxy fetch failed: %s", exc)
         return json_error("Could not reach attendance system", 503)
 
+
+# ---------------------------------------------------------------------------
+#  Admin — Toggle Password Never Expires
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/users/<username>/toggle-pwd-expiry", methods=["POST"])
+@require_it_admin
+def admin_toggle_pwd_expiry(username):
+    """Toggle the DONT_EXPIRE_PASSWORD flag (UAC bit 0x10000) for a user."""
+    body = request.get_json(silent=True) or {}
+    never_expires = bool(body.get("never_expires", False))
+    import pythoncom
+    pythoncom.CoInitialize()
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        rec = search_user(conn, username)
+        conn.unbind_s()
+        if not rec:
+            return json_error("User not found", 404)
+        dn = rec[0]
+
+        dc = settings.ldap_uri.replace("ldap://", "").replace("ldaps://", "").strip()
+        import win32com.client
+        dso = win32com.client.GetObject("LDAP:")
+        obj = dso.OpenDSObject(
+            f"LDAP://{dc}/{dn}",
+            settings.ldap_admin_user,
+            settings.ldap_admin_password,
+            1,
+        )
+        uac = obj.Get("userAccountControl")
+        if never_expires:
+            uac = uac | 0x10000   # set flag
+        else:
+            uac = uac & ~0x10000  # clear flag
+        obj.Put("userAccountControl", uac)
+        obj.SetInfo()
+
+        target_name, _, target_dept = _fetch_target_info(username)
+        _send_audit_email(
+            "Edit User",
+            _performer_from_request(),
+            target_name, username, target_dept,
+            [("Password Expiry Policy",
+              "Password Never Expires" if not never_expires else "Normal (Domain Policy)",
+              "Password Never Expires" if never_expires else "Normal (Domain Policy)")],
+        )
+        _invalidate_admin_caches(username)
+        logger.info("toggle-pwd-expiry: user=%s never_expires=%s", username, never_expires)
+        return jsonify({"status": "success", "never_expires": never_expires})
+    except Exception as exc:
+        logger.exception("toggle-pwd-expiry failed for %s", username)
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Set Account Expiry Date
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/users/<username>/set-expiry", methods=["POST"])
+@require_it_admin
+def admin_set_account_expiry(username):
+    """Set or clear the account expiry date.
+
+    Body: { "expires_on": "YYYY-MM-DD" } to set, or { "expires_on": null } to clear.
+    """
+    body = request.get_json(silent=True) or {}
+    expires_on = body.get("expires_on")  # ISO date string or null
+
+    import pythoncom
+    pythoncom.CoInitialize()
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        rec = search_user(conn, username)
+        conn.unbind_s()
+        if not rec:
+            return json_error("User not found", 404)
+        dn = rec[0]
+
+        dc = settings.ldap_uri.replace("ldap://", "").replace("ldaps://", "").strip()
+        import win32com.client
+        dso = win32com.client.GetObject("LDAP:")
+        obj = dso.OpenDSObject(
+            f"LDAP://{dc}/{dn}",
+            settings.ldap_admin_user,
+            settings.ldap_admin_password,
+            1,
+        )
+
+        if expires_on:
+            # Convert date string to Windows FILETIME (100-ns intervals since 1601-01-01)
+            expiry_dt = dt.datetime.strptime(expires_on, "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59, tzinfo=dt.timezone.utc
+            )
+            EPOCH_DIFF = 116444736000000000
+            filetime = int(expiry_dt.timestamp() * 10_000_000) + EPOCH_DIFF
+            obj.Put("accountExpires", filetime)
+            display_val = expires_on
+        else:
+            # 0 = never expires
+            obj.Put("accountExpires", 0)
+            display_val = "Never"
+
+        obj.SetInfo()
+
+        target_name, _, target_dept = _fetch_target_info(username)
+        _send_audit_email(
+            "Edit User",
+            _performer_from_request(),
+            target_name, username, target_dept,
+            [("Account Expiry", "(previous)", display_val)],
+        )
+        _invalidate_admin_caches(username)
+        logger.info("set-expiry: user=%s expires_on=%s", username, expires_on)
+        return jsonify({"status": "success", "expires_on": display_val})
+    except Exception as exc:
+        logger.exception("set-expiry failed for %s", username)
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — AD Group Management
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/groups", methods=["GET"])
+@require_it_admin
+def admin_list_groups():
+    """Return all AD groups with CN, description, and member count."""
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        result = conn.search_s(
+            settings.ldap_base_dn,
+            ldap.SCOPE_SUBTREE,
+            "(objectClass=group)",
+            ["cn", "description", "member"],
+        )
+        groups = []
+        for dn, attrs in result:
+            if not dn:
+                continue
+            members = attrs.get("member") or []
+            groups.append({
+                "CN":          first_attr(attrs, "cn"),
+                "DN":          dn,
+                "Description": first_attr(attrs, "description"),
+                "MemberCount": len(members),
+            })
+        groups.sort(key=lambda g: g["CN"].lower())
+        return jsonify(groups)
+    except Exception as exc:
+        return json_error(f"Failed to list groups: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+def _find_group_dn(conn, group_cn):
+    """Return the DN of a group by its CN, or None."""
+    safe = escape_filter_chars(group_cn)
+    result = conn.search_s(
+        settings.ldap_base_dn,
+        ldap.SCOPE_SUBTREE,
+        f"(&(objectClass=group)(cn={safe}))",
+        ["distinguishedName"],
+    )
+    rec = next((r for r in result if r and r[0]), None)
+    return rec[0] if rec else None
+
+
+def _search_by_samaccount(conn, samaccount):
+    """Return (dn, attrs) for any objectClass=user/computer by sAMAccountName."""
+    safe = escape_filter_chars(samaccount.strip())
+    result = conn.search_s(
+        settings.ldap_base_dn,
+        ldap.SCOPE_SUBTREE,
+        f"(sAMAccountName={safe})",
+        ["distinguishedName", "cn"],
+    )
+    return next((r for r in result if r and r[0]), None)
+
+
+@app.route("/admin/users/<username>/groups", methods=["POST"])
+@require_it_admin
+def admin_add_user_to_group(username):
+    """Add a user to an AD group.
+    Body: { "group_cn": "GroupName" }
+    """
+    body = request.get_json(silent=True) or {}
+    group_cn = str(body.get("group_cn", "")).strip()
+    if not group_cn:
+        return json_error("group_cn is required", 400)
+
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        user_rec = search_user(conn, username)
+        if not user_rec:
+            return json_error("User not found", 404)
+        user_dn = user_rec[0]
+
+        group_dn = _find_group_dn(conn, group_cn)
+        if not group_dn:
+            return json_error(f"Group '{group_cn}' not found", 404)
+
+        # Add user DN to group's member attribute
+        mod_list = [(ldap.MOD_ADD, "member", [user_dn.encode("utf-8")])]
+        try:
+            conn.modify_s(group_dn, mod_list)
+        except ldap.ALREADY_EXISTS:
+            return jsonify({"status": "already_member", "message": f"User already in group '{group_cn}'"})
+        except ldap.CONSTRAINT_VIOLATION:
+            return json_error(f"Cannot add user to '{group_cn}' — constraint violation", 400)
+
+        target_name, _, target_dept = _fetch_target_info(username)
+        _send_audit_email(
+            "Edit User", _performer_from_request(),
+            target_name, username, target_dept,
+            [("Group Membership", "(not a member)", f"Added to: {group_cn}")],
+        )
+        _invalidate_admin_caches(username)
+        logger.info("Added %s to group %s", username, group_cn)
+        return jsonify({"status": "success", "message": f"User added to group '{group_cn}'"})
+    except ldap.LDAPError as exc:
+        return json_error(f"LDAP error: {exc}", 500)
+    except Exception as exc:
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+@app.route("/admin/users/<username>/groups/<path:group_cn>", methods=["DELETE"])
+@require_it_admin
+def admin_remove_user_from_group(username, group_cn):
+    """Remove a user from an AD group."""
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        user_rec = search_user(conn, username)
+        if not user_rec:
+            return json_error("User not found", 404)
+        user_dn = user_rec[0]
+
+        group_dn = _find_group_dn(conn, group_cn)
+        if not group_dn:
+            return json_error(f"Group '{group_cn}' not found", 404)
+
+        mod_list = [(ldap.MOD_DELETE, "member", [user_dn.encode("utf-8")])]
+        try:
+            conn.modify_s(group_dn, mod_list)
+        except ldap.NO_SUCH_ATTRIBUTE:
+            return jsonify({"status": "not_member", "message": f"User is not a member of '{group_cn}'"})
+
+        target_name, _, target_dept = _fetch_target_info(username)
+        _send_audit_email(
+            "Edit User", _performer_from_request(),
+            target_name, username, target_dept,
+            [("Group Membership", f"Member of: {group_cn}", "(removed)")],
+        )
+        _invalidate_admin_caches(username)
+        logger.info("Removed %s from group %s", username, group_cn)
+        return jsonify({"status": "success", "message": f"User removed from group '{group_cn}'"})
+    except ldap.LDAPError as exc:
+        return json_error(f"LDAP error: {exc}", 500)
+    except Exception as exc:
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Bulk Operations
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/bulk", methods=["POST"])
+@require_it_admin
+def admin_bulk_action():
+    """Perform a bulk action on multiple user accounts.
+
+    Body: { "action": "unlock|enable|disable|force_pwd_change", "usernames": ["u1", ...] }
+    Returns a summary of successes and failures.
+    """
+    body = request.get_json(silent=True) or {}
+    action    = str(body.get("action", "")).strip()
+    usernames = body.get("usernames", [])
+
+    VALID_ACTIONS = {"unlock", "enable", "disable", "force_pwd_change"}
+    if action not in VALID_ACTIONS:
+        return json_error(f"Invalid action. Must be one of: {', '.join(VALID_ACTIONS)}", 400)
+    if not usernames or not isinstance(usernames, list):
+        return json_error("usernames must be a non-empty list", 400)
+    if len(usernames) > 100:
+        return json_error("Maximum 100 users per bulk operation", 400)
+
+    import pythoncom
+    pythoncom.CoInitialize()
+    conn = None
+    results = {"success": [], "failed": []}
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        dc = settings.ldap_uri.replace("ldap://", "").replace("ldaps://", "").strip()
+        import win32com.client
+
+        for username in usernames:
+            try:
+                rec = search_user(conn, username)
+                if not rec:
+                    results["failed"].append({"username": username, "error": "Not found"})
+                    continue
+                dn = rec[0]
+
+                if action == "unlock":
+                    err = _unlock_user_adsi(dn)
+                elif action in ("enable", "disable"):
+                    err = _toggle_user_status_adsi(dn, action == "enable")
+                elif action == "force_pwd_change":
+                    dso = win32com.client.GetObject("LDAP:")
+                    obj = dso.OpenDSObject(
+                        f"LDAP://{dc}/{dn}",
+                        settings.ldap_admin_user,
+                        settings.ldap_admin_password,
+                        1,
+                    )
+                    obj.Put("pwdLastSet", 0)
+                    obj.SetInfo()
+                    err = None
+                else:
+                    err = "Unknown action"
+
+                if err:
+                    results["failed"].append({"username": username, "error": err})
+                else:
+                    results["success"].append(username)
+                    _invalidate_admin_caches(username)
+
+            except Exception as exc:
+                results["failed"].append({"username": username, "error": str(exc)})
+
+        # Send one summary audit email
+        performer = _performer_from_request()
+        action_label_map = {
+            "unlock": "Unlock Account",
+            "enable": "Enable Account",
+            "disable": "Disable Account",
+            "force_pwd_change": "Reset Password",
+        }
+        _send_audit_email(
+            action_label_map.get(action, "Bulk Action"),
+            performer,
+            f"{len(results['success'])} accounts",
+            "(bulk)",
+            "Multiple Departments",
+            [
+                ("Action",    action),
+                ("Requested", str(len(usernames))),
+                ("Succeeded", str(len(results["success"]))),
+                ("Failed",    str(len(results["failed"]))),
+                ("Accounts",  ", ".join(results["success"][:20]) + ("…" if len(results["success"]) > 20 else "")),
+            ],
+        )
+
+        logger.info(
+            "Bulk %s: %d/%d succeeded by %s",
+            action, len(results["success"]), len(usernames), performer["id"],
+        )
+        return jsonify(results)
+
+    except Exception as exc:
+        logger.exception("admin_bulk_action failed")
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Computer Machine Account Reset
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/computers/<samaccount>/reset", methods=["POST"])
+@require_it_admin
+def admin_reset_computer(samaccount):
+    """Reset a computer's machine account password in AD.
+
+    This forces the workstation to re-negotiate trust on the next boot.
+    Uses ADSI SetPassword with a random strong password.
+    """
+    import pythoncom, secrets, string
+    pythoncom.CoInitialize()
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        rec = _search_by_samaccount(conn, samaccount)
+        if not rec:
+            return json_error("Computer account not found", 404)
+        dn = rec[0]
+        conn.unbind_s()
+        conn = None
+
+        # Generate a cryptographically random password (AD allows any for machine accounts)
+        alphabet = string.ascii_letters + string.digits + "!@#$%&*"
+        new_pwd = "".join(secrets.choice(alphabet) for _ in range(32))
+
+        dc = settings.ldap_uri.replace("ldap://", "").replace("ldaps://", "").strip()
+        import win32com.client
+        dso = win32com.client.GetObject("LDAP:")
+        obj = dso.OpenDSObject(
+            f"LDAP://{dc}/{dn}",
+            settings.ldap_admin_user,
+            settings.ldap_admin_password,
+            1,
+        )
+        obj.SetPassword(new_pwd)
+
+        # Also clear lockout if any
+        obj.Put("lockoutTime", 0)
+        obj.SetInfo()
+
+        _send_audit_email(
+            "Edit User",
+            _performer_from_request(),
+            samaccount.rstrip("$"),
+            samaccount,
+            "Computer Account",
+            [("Action", "Machine account password reset — computer must rejoin domain trust", "")],
+        )
+        _invalidate_admin_caches()
+        logger.info("Computer machine account reset: %s by admin", samaccount)
+        return jsonify({"status": "success", "message": "Machine account password reset. The computer will re-authenticate on next boot."})
+    except Exception as exc:
+        logger.exception("admin_reset_computer failed for %s", samaccount)
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Move Computer to Different OU
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/computers/<samaccount>/move", methods=["POST"])
+@require_it_admin
+def admin_move_computer(samaccount):
+    """Move a computer account to a different OU.
+    Body: { "ou_code": "IT" }  — matches the DEPT_TO_OU keys.
+    """
+    body = request.get_json(silent=True) or {}
+    ou_code = str(body.get("ou_code", "")).strip()
+    if not ou_code:
+        return json_error("ou_code is required", 400)
+
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        rec = _search_by_samaccount(conn, samaccount)
+        if not rec:
+            return json_error("Computer account not found", 404)
+        dn = rec[0]
+        conn.unbind_s()
+        conn = None
+
+        err, new_dn = _move_user_to_dept_adsi(dn, ou_code)
+        if err:
+            return json_error(err, 500)
+
+        _send_audit_email(
+            "Edit User",
+            _performer_from_request(),
+            samaccount.rstrip("$"),
+            samaccount,
+            "Computer Account",
+            [("OU Move", department_name_from_dn(dn), ou_code)],
+        )
+        _invalidate_admin_caches()
+        logger.info("Moved computer %s to OU=%s", samaccount, ou_code)
+        return jsonify({"status": "success", "new_dn": new_dn})
+    except Exception as exc:
+        logger.exception("admin_move_computer failed for %s", samaccount)
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Active Sessions (open to full IT dept)
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/active-sessions", methods=["GET"])
+@require_it_admin
+def admin_active_sessions():
+    """Return all currently active SSO sessions with expiry timestamps."""
+    now = time.time()
+    with active_sessions_lock:
+        # Prune expired first
+        expired = [u for u, exp in active_sessions.items() if exp < now]
+        for u in expired:
+            active_sessions.pop(u, None)
+        sessions = [
+            {
+                "username": u,
+                "expires_at": int(exp),
+                "expires_in_minutes": max(int((exp - now) / 60), 0),
+            }
+            for u, exp in active_sessions.items()
+        ]
+    sessions.sort(key=lambda s: -s["expires_in_minutes"])
+    return jsonify({"count": len(sessions), "sessions": sessions})
+
+
+@app.route("/admin/active-sessions/<username>/kick", methods=["POST"])
+@require_it_admin
+def admin_kick_session(username):
+    """Force-logout a user by invalidating their SSO session."""
+    logged_out_users.add(username)
+    with active_sessions_lock:
+        active_sessions.pop(username, None)
+    performer = _performer_from_request()
+    logger.info("Session kicked for %s by %s", username, performer["id"])
+    _send_audit_email(
+        "Disable Account",
+        performer,
+        username, username, "SSO Session",
+        [("Action", "Session force-terminated by IT Admin", "")],
+    )
+    return jsonify({"status": "success", "message": f"{username} has been logged out"})
+
+
+# ---------------------------------------------------------------------------
+#  Admin — Fetch account expiry for a user
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/users/<username>/expiry-info", methods=["GET"])
+@require_it_admin
+def admin_get_expiry_info(username):
+    """Return accountExpires value for a user so the UI can pre-fill the date picker."""
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        safe = escape_filter_chars(username.strip())
+        result = conn.search_s(
+            settings.ldap_base_dn,
+            ldap.SCOPE_SUBTREE,
+            f"(userPrincipalName={safe}@{settings.ldap_upn_domain})",
+            ["accountExpires", "userAccountControl"],
+        )
+        rec = next((r for r in result if r and r[0]), None)
+        if not rec:
+            return json_error("User not found", 404)
+        _, attrs = rec
+        raw = first_attr(attrs, "accountExpires", "0")
+        try:
+            ae = int(raw)
+        except ValueError:
+            ae = 0
+
+        if ae == 0 or ae == 9223372036854775807:
+            return jsonify({"expires_on": None, "display": "Never"})
+
+        EPOCH_DIFF = 116444736000000000
+        ts = (ae - EPOCH_DIFF) / 10_000_000
+        expiry_dt = dt.datetime.fromtimestamp(ts, tz=dt.timezone(dt.timedelta(hours=5, minutes=30)))
+        return jsonify({
+            "expires_on": expiry_dt.strftime("%Y-%m-%d"),
+            "display": expiry_dt.strftime("%d %b %Y"),
+        })
+    except Exception as exc:
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+
+# ---------------------------------------------------------------------------
+#  Remote Shutdown / Restart Endpoints
+# ---------------------------------------------------------------------------
+import subprocess  # stdlib — already available
+
+
+def _short_hostname(fqdn: str) -> str:
+    """Return just the NetBIOS / short name from a FQDN.
+
+    'ERLDC-HPAIO-26.erldc.net' -> 'ERLDC-HPAIO-26'
+    'ERLDC-HPAIO-26'           -> 'ERLDC-HPAIO-26'  (unchanged)
+    """
+    if not fqdn:
+        return fqdn
+    return fqdn.split(".")[0]
+
+
+def _run_remote_shutdown(hostname: str, shutdown_type: str, delay: int, message: str, force: bool):
+    """Issue a remote shutdown or restart via shutdown.exe.
+
+    Returns (success: bool, error_message: str | None).
+    Requires the Flask server process to have SeRemoteShutdownPrivilege
+    and network connectivity to the target host.
+
+    shutdown.exe requires the NetBIOS / short hostname (not the FQDN).
+    """
+    if not hostname:
+        return False, "No hostname / DNS name available for this computer account"
+
+    # Always use the short name — shutdown.exe uses SMB/NetBIOS, not DNS.
+    short = _short_hostname(hostname)
+
+    flags = [
+        "shutdown",
+        "/m", f"\\\\{short}",
+        "/t", str(delay),
+    ]
+    # Action flag
+    if shutdown_type == "restart":
+        flags.append("/r")
+    else:
+        flags.append("/s")
+
+    # Force flag — close all apps without saving
+    if force:
+        flags.append("/f")
+
+    # Broadcast message
+    if message:
+        flags.extend(["/c", message[:512]])   # shutdown /c max = 512 chars
+
+    logger.info("Issuing remote %s: target=%s (short=%s) delay=%ds force=%s",
+                shutdown_type, hostname, short, delay, force)
+
+    try:
+        result = subprocess.run(
+            flags,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            shell=False,
+        )
+        if result.returncode == 0:
+            return True, None
+        stderr = (result.stderr or "").strip() or (result.stdout or "").strip()
+        return False, f"shutdown.exe exited {result.returncode}: {stderr}"
+    except subprocess.TimeoutExpired:
+        return False, "Command timed out (30 s)"
+    except FileNotFoundError:
+        return False, "shutdown.exe not found — ensure the server is a Windows host"
+    except Exception as exc:
+        return False, str(exc)
+
+
+
+def _require_it_admin(fn):
+    """Decorator that checks the caller is an authenticated IT Department admin."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        token_val = request.headers.get("Token")
+        if not token_val:
+            return json_error("Missing token", 401)
+        try:
+            decoded = decode_login_token(token_val)
+        except Exception:
+            return json_error("Bad token", 401)
+        if not decoded.get("Login"):
+            return json_error("Not logged in", 401)
+        if decoded.get("Department") != "Information Technology (IT)":
+            return json_error("IT Department access only", 403)
+        request.sso_user = decoded
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def _resolve_dns_for_computer(computer_id: str) -> str:
+    """Look up the DNSHostName for a computer account by sAMAccountName."""
+    conn = None
+    try:
+        conn = admin_ldap_connection()
+        safe_id = escape_filter_chars(computer_id.strip())
+        result = conn.search_s(
+            settings.ldap_base_dn,
+            ldap.SCOPE_SUBTREE,
+            f"(&(objectClass=computer)(sAMAccountName={safe_id}*))",
+            ["dNSHostName"],
+        )
+        rec = next((r for r in result if r and r[0]), None)
+        if rec:
+            return first_attr(rec[1], "dNSHostName", "")
+        return ""
+    except Exception:
+        return ""
+    finally:
+        if conn:
+            try:
+                conn.unbind_s()
+            except Exception:
+                pass
+
+
+@app.route("/admin/computers/<computer_id>/shutdown", methods=["POST"])
+@_require_it_admin
+def admin_computer_shutdown(computer_id):
+    """Remote shutdown or restart a single computer.
+
+    Body (JSON):
+        type    : "shutdown" | "restart"   (default "shutdown")
+        delay   : int seconds               (default 30)
+        message : str broadcast message     (optional)
+        force   : bool (/f flag)            (default True)
+    """
+    body = request.get_json(silent=True) or {}
+    action_type = body.get("type", "shutdown")
+    if action_type not in ("shutdown", "restart"):
+        return json_error("type must be 'shutdown' or 'restart'", 400)
+    delay = int(body.get("delay", 30))
+    message = str(body.get("message", "")).strip()
+    force = bool(body.get("force", True))
+
+    # Resolve DNS hostname from LDAP (DNSHostName attribute)
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for computer '{computer_id}'. "
+                          f"Ensure the computer account has a dNSHostName attribute.", 400)
+
+    success, err = _run_remote_shutdown(hostname, action_type, delay, message, force)
+    if not success:
+        logger.error("Remote %s failed for %s (%s): %s",
+                     action_type, computer_id, hostname, err)
+        return json_error(err, 500)
+
+    action_label = "restart" if action_type == "restart" else "shutdown"
+    logger.info("Remote %s queued: computer=%s hostname=%s delay=%ds by=%s",
+                action_type, computer_id, hostname, delay,
+                request.sso_user.get("User", "?"))
+    return jsonify({
+        "message": f"{hostname} will {action_label} in {delay} second(s).",
+        "hostname": hostname,
+        "queued_at": now_utc().isoformat(),
+    })
+
+
+@app.route("/admin/computers/bulk-shutdown", methods=["POST"])
+@_require_it_admin
+def admin_computers_bulk_shutdown():
+    """Remote shutdown or restart a list of computers.
+
+    Body (JSON):
+        computer_ids : list[str]  — sAMAccountName values
+        type         : "shutdown" | "restart"
+        delay        : int seconds   (default 30)
+        message      : str           (optional)
+        force        : bool          (default True)
+    """
+    body = request.get_json(silent=True) or {}
+    computer_ids = body.get("computer_ids", [])
+    if not computer_ids or not isinstance(computer_ids, list):
+        return json_error("computer_ids must be a non-empty list", 400)
+
+    action_type = body.get("type", "shutdown")
+    if action_type not in ("shutdown", "restart"):
+        return json_error("type must be 'shutdown' or 'restart'", 400)
+
+    delay = int(body.get("delay", 30))
+    message = str(body.get("message", "")).strip()
+    force = bool(body.get("force", True))
+
+    success_ids = []
+    failed_list = []
+
+    for cid in computer_ids:
+        hostname = _resolve_dns_for_computer(cid)
+        if not hostname:
+            failed_list.append({"id": cid, "error": "Could not resolve DNS hostname from AD"})
+            continue
+
+        ok, err = _run_remote_shutdown(hostname, action_type, delay, message, force)
+        if ok:
+            success_ids.append(cid)
+            logger.info("Bulk %s queued: %s (%s)", action_type, cid, hostname)
+        else:
+            failed_list.append({"id": cid, "error": err})
+            logger.warning("Bulk %s FAILED: %s (%s): %s", action_type, cid, hostname, err)
+
+    return jsonify({
+        "success": success_ids,
+        "failed": failed_list,
+    })
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=settings.debug)
+
 
