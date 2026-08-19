@@ -150,7 +150,7 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 .admin-hero {
 	position: relative;
 	overflow: hidden;
-	padding: 26px clamp(18px, 3vw, 42px) 42px;
+	padding: 12px clamp(18px, 3vw, 42px) 18px;
 	background:
 		linear-gradient(135deg, rgba(59,7,7,0.97), rgba(153,27,27,0.96) 50%, rgba(185,28,28,0.94)),
 		linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px),
@@ -185,13 +185,13 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 }
 
 .admin-brand__logo {
-	width: clamp(56px, 6vw, 76px);
-	height: clamp(56px, 6vw, 76px);
+	width: clamp(32px, 3.5vw, 44px);
+	height: clamp(32px, 3.5vw, 44px);
 	object-fit: contain;
 	background: #ffffff;
 	border-radius: 8px;
-	padding: 10px;
-	box-shadow: 0 18px 42px rgba(4, 14, 26, 0.28);
+	padding: 6px;
+	box-shadow: 0 8px 22px rgba(4, 14, 26, 0.22);
 }
 
 .admin-brand__eyebrow {
@@ -205,17 +205,17 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 
 .admin-brand h1 {
 	margin: 0;
-	font-size: clamp(1.5rem, 3vw, 2.6rem);
+	font-size: clamp(0.95rem, 1.6vw, 1.4rem);
 	font-weight: 800;
 	line-height: 1.06;
 }
 
 .admin-brand__copy {
 	max-width: 640px;
-	margin: 8px 0 0;
+	margin: 3px 0 0;
 	color: rgba(255,255,255,0.76);
-	font-size: clamp(0.9rem, 1.4vw, 1rem);
-	line-height: 1.45;
+	font-size: clamp(0.72rem, 1.0vw, 0.82rem);
+	line-height: 1.4;
 }
 
 .admin-hero-stats {
@@ -223,14 +223,14 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 	z-index: 1;
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 12px;
-	margin-top: 22px;
+	gap: 7px;
+	margin-top: 10px;
 }
 
 .admin-hero-stat {
 	border: 1px solid rgba(255,255,255,0.2);
-	border-radius: 8px;
-	padding: 11px 14px;
+	border-radius: 7px;
+	padding: 6px 10px;
 	background: rgba(255,255,255,0.10);
 	backdrop-filter: blur(14px);
 	animation: fadeUp 540ms ease both;
@@ -247,30 +247,30 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 }
 
 .admin-hero-stat--btn:hover {
-	transform: translateY(-3px);
+	transform: translateY(-2px);
 	background: rgba(255,255,255,0.18);
-	box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+	box-shadow: 0 6px 18px rgba(0,0,0,0.18);
 }
 
 /* Active / selected state — white ring */
 .admin-hero-stat--active {
 	border-color: rgba(255,255,255,0.85) !important;
 	background: rgba(255,255,255,0.22) !important;
-	box-shadow: 0 0 0 2px rgba(255,255,255,0.5), 0 8px 24px rgba(0,0,0,0.22) !important;
+	box-shadow: 0 0 0 2px rgba(255,255,255,0.5), 0 6px 18px rgba(0,0,0,0.22) !important;
 	transform: translateY(-2px);
 }
 
 /* Legacy hover (non-button divs keep the old hover) */
 .admin-hero-stat:not(.admin-hero-stat--btn):hover {
-	transform: translateY(-3px);
+	transform: translateY(-2px);
 	background: rgba(255,255,255,0.16);
 }
 
 /* "▼ Filtering" micro-badge inside active card */
 .admin-hero-stat__indicator {
 	display: block;
-	margin-top: 5px;
-	font-size: 0.62rem;
+	margin-top: 3px;
+	font-size: 0.58rem;
 	font-weight: 900;
 	letter-spacing: 0.07em;
 	text-transform: uppercase;
@@ -280,7 +280,7 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 
 .admin-hero-stat span {
 	display: block;
-	font-size: clamp(1.25rem, 2vw, 1.75rem);
+	font-size: clamp(0.85rem, 1.3vw, 1.1rem);
 	font-weight: 850;
 	line-height: 1;
 	color: #fca5a5;
@@ -288,9 +288,9 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 }
 
 .admin-hero-stat p {
-	margin: 5px 0 0;
+	margin: 3px 0 0;
 	color: rgba(255,255,255,0.72);
-	font-size: 0.84rem;
+	font-size: 0.70rem;
 }
 
 /* ═══════════════════════════════════════════════
@@ -299,6 +299,123 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 .admin-workspace {
 	padding: 22px clamp(20px, 3.2vw, 48px) 56px;
 }
+
+/* ═══════════════════════════════════════════════
+   Tab Bar — Users (red) / Computers (blue)
+═══════════════════════════════════════════════ */
+.admin-tab-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 18px;
+	padding-bottom: 0;
+	border-bottom: 2px solid rgba(15,23,42,0.08);
+}
+
+html[data-theme="dark"] .admin-tab-bar {
+	border-bottom-color: rgba(148,163,184,0.12);
+}
+
+/* Base tab button */
+.admin-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 20px;
+	border: none;
+	border-bottom: 3px solid transparent;
+	margin-bottom: -2px;
+	background: transparent;
+	color: #64748b;
+	font-family: inherit;
+	font-size: 0.88rem;
+	font-weight: 700;
+	cursor: pointer;
+	border-radius: 8px 8px 0 0;
+	transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+html[data-theme="dark"] .admin-tab { color: #64748b; }
+
+.admin-tab:hover {
+	background: rgba(15,23,42,0.05);
+	color: #334155;
+}
+
+html[data-theme="dark"] .admin-tab:hover {
+	background: rgba(255,255,255,0.05);
+	color: #94a3b8;
+}
+
+/* ── Users tab ACTIVE — red theme ── */
+.admin-tab.admin-tab--active:not(.admin-tab--computer) {
+	color: #dc2626;
+	border-bottom-color: #dc2626;
+	background: rgba(220,38,38,0.07);
+	font-weight: 900;
+}
+
+html[data-theme="dark"] .admin-tab.admin-tab--active:not(.admin-tab--computer) {
+	color: #f87171;
+	border-bottom-color: #f87171;
+	background: rgba(239,68,68,0.10);
+}
+
+/* ── Computers tab ACTIVE — blue theme ── */
+.admin-tab.admin-tab--computer.admin-tab--active {
+	color: #0284c7;
+	border-bottom-color: #0284c7;
+	background: rgba(2,132,199,0.08);
+	font-weight: 900;
+}
+
+html[data-theme="dark"] .admin-tab.admin-tab--computer.admin-tab--active {
+	color: #38bdf8;
+	border-bottom-color: #38bdf8;
+	background: rgba(56,189,248,0.10);
+}
+
+/* Tab badge pill */
+.admin-tab__badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 22px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: rgba(100,116,139,0.14);
+	color: #475569;
+	font-size: 0.72rem;
+	font-weight: 900;
+	transition: background 160ms ease, color 160ms ease;
+}
+
+/* Badge — Users tab active */
+.admin-tab.admin-tab--active:not(.admin-tab--computer) .admin-tab__badge {
+	background: rgba(220,38,38,0.15);
+	color: #dc2626;
+}
+
+html[data-theme="dark"] .admin-tab.admin-tab--active:not(.admin-tab--computer) .admin-tab__badge {
+	background: rgba(239,68,68,0.18);
+	color: #f87171;
+}
+
+/* Badge — Computers tab */
+.admin-tab__badge--computer { }
+
+/* Badge — Computers tab active */
+.admin-tab.admin-tab--computer.admin-tab--active .admin-tab__badge--computer {
+	background: rgba(2,132,199,0.15);
+	color: #0284c7;
+}
+
+html[data-theme="dark"] .admin-tab.admin-tab--computer.admin-tab--active .admin-tab__badge--computer {
+	background: rgba(56,189,248,0.18);
+	color: #38bdf8;
+}
+
 
 /* Toolbar */
 .admin-toolbar {
@@ -1473,4 +1590,481 @@ html[data-theme="dark"] .admin-empty--good .pi { color: #4ade80 !important; }
 	background: rgba(220, 38, 38, 0.07);
 	border-color: rgba(220, 38, 38, 0.30);
 	color: #dc2626;
+}
+
+/* ═══════════════════════════════════════════════
+   Tab Bar — User Accounts / Computer Accounts
+═══════════════════════════════════════════════ */
+.admin-tab-bar {
+	display: flex;
+	align-items: stretch;
+	gap: 0;
+	margin-bottom: 22px;
+	border-radius: 10px;
+	overflow: hidden;
+	border: 1px solid rgba(220, 38, 38, 0.18);
+	box-shadow: 0 4px 18px rgba(21, 33, 52, 0.08);
+	background: #fff;
+}
+
+html[data-theme="dark"] .admin-tab-bar {
+	border-color: rgba(239, 68, 68, 0.20);
+	background: rgba(8, 17, 31, 0.92);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+}
+
+.admin-tab {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 14px 24px;
+	border: none;
+	border-bottom: 3px solid transparent;
+	background: transparent;
+	color: #64748b;
+	font-size: 0.92rem;
+	font-weight: 800;
+	font-family: inherit;
+	cursor: pointer;
+	transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+	position: relative;
+}
+
+.admin-tab:hover {
+	background: rgba(220, 38, 38, 0.05);
+	color: #dc2626;
+}
+
+.admin-tab--active {
+	background: rgba(220, 38, 38, 0.06) !important;
+	color: #dc2626 !important;
+	border-bottom-color: #dc2626 !important;
+}
+
+/* Computer tab uses teal accent */
+.admin-tab--computer:hover {
+	background: rgba(14, 165, 233, 0.06);
+	color: #0284c7;
+}
+
+.admin-tab--computer.admin-tab--active {
+	background: rgba(14, 165, 233, 0.08) !important;
+	color: #0284c7 !important;
+	border-bottom-color: #0ea5e9 !important;
+}
+
+html[data-theme="dark"] .admin-tab { color: #94a3b8; }
+html[data-theme="dark"] .admin-tab:hover { background: rgba(239, 68, 68, 0.07); color: #f87171; }
+html[data-theme="dark"] .admin-tab--active { color: #f87171 !important; border-bottom-color: #ef4444 !important; background: rgba(239, 68, 68, 0.08) !important; }
+html[data-theme="dark"] .admin-tab--computer:hover { background: rgba(14, 165, 233, 0.08); color: #38bdf8; }
+html[data-theme="dark"] .admin-tab--computer.admin-tab--active { color: #38bdf8 !important; border-bottom-color: #0ea5e9 !important; background: rgba(14, 165, 233, 0.10) !important; }
+
+/* Tab count badge pill */
+.admin-tab__badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 22px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: rgba(220, 38, 38, 0.12);
+	color: #dc2626;
+	font-size: 0.72rem;
+	font-weight: 900;
+	letter-spacing: 0.02em;
+	transition: background 150ms ease;
+}
+
+.admin-tab__badge--computer {
+	background: rgba(14, 165, 233, 0.12);
+	color: #0284c7;
+}
+
+html[data-theme="dark"] .admin-tab__badge { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+html[data-theme="dark"] .admin-tab__badge--computer { background: rgba(14, 165, 233, 0.15); color: #38bdf8; }
+
+/* Computer table — teal header accent instead of red */
+.admin-table--computers.p-datatable .p-datatable-thead > tr > th {
+	background: #f0f9ff;
+	color: #075985;
+	border-bottom: 2px solid #0ea5e9;
+}
+
+html[data-theme="dark"] .admin-table--computers.p-datatable .p-datatable-thead > tr > th {
+	background: #082032;
+	color: #7dd3fc;
+	border-bottom-color: #0ea5e9;
+}
+
+.admin-table--computers.p-datatable .p-datatable-tbody > tr:nth-child(even) {
+	background: rgba(14, 165, 233, 0.025);
+}
+
+.admin-table--computers.p-datatable .p-datatable-tbody > tr:hover > td {
+	background: rgba(14, 165, 233, 0.05) !important;
+}
+
+.admin-table--computers.p-datatable .p-sortable-column-icon { color: #0ea5e9; }
+.admin-table--computers.p-datatable .p-paginator .p-paginator-page.p-highlight {
+	background: #0ea5e9;
+	border-color: #0ea5e9;
+}
+
+/* Computer action button — uses teal hover */
+.admin-action-trigger--computer.p-button:hover,
+.admin-action-trigger--computer.p-button:focus {
+	background: rgba(14, 165, 233, 0.07) !important;
+	border-color: rgba(14, 165, 233, 0.42) !important;
+	color: #0284c7 !important;
+}
+
+/* Computer name icon — override red icon circle with teal */
+.admin-table--computers .admin-name-cell i.pi-desktop {
+	background: rgba(14, 165, 233, 0.10);
+	color: #0284c7;
+}
+
+/* Computer dialog header — teal gradient */
+.admin-dialog--computer .p-dialog-header {
+	background: linear-gradient(135deg, #0c4a6e, #0369a1) !important;
+}
+
+html[data-theme="dark"] .admin-dialog--computer .p-dialog-header {
+	background: linear-gradient(135deg, #082032, #0c3251) !important;
+}
+
+/* ═══════════════════════════════════════════════
+   Bulk Action Bar (Floating selection bar)
+═══════════════════════════════════════════════ */
+.admin-bulk-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 12px 20px;
+	margin-bottom: 16px;
+	border-radius: 10px;
+	background: linear-gradient(135deg, #0f172a, #1e293b);
+	color: #fff;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+	animation: adminSlideDown 200ms ease;
+}
+
+@keyframes adminSlideDown {
+	from { opacity: 0; transform: translateY(-8px); }
+	to   { opacity: 1; transform: translateY(0); }
+}
+
+.admin-bulk-bar__count {
+	font-weight: 800;
+	font-size: 0.9rem;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: #38bdf8;
+}
+
+.admin-bulk-bar__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.admin-bulk-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 14px;
+	border-radius: 6px;
+	border: 1px solid transparent;
+	font-size: 0.8rem;
+	font-weight: 700;
+	font-family: inherit;
+	cursor: pointer;
+	transition: all 130ms ease;
+}
+
+.admin-bulk-btn--enable {
+	background: rgba(16, 185, 129, 0.15);
+	border-color: rgba(16, 185, 129, 0.4);
+	color: #34d399;
+}
+.admin-bulk-btn--enable:hover { background: #10b981; color: #fff; }
+
+.admin-bulk-btn--disable {
+	background: rgba(239, 68, 68, 0.15);
+	border-color: rgba(239, 68, 68, 0.4);
+	color: #f87171;
+}
+.admin-bulk-btn--disable:hover { background: #ef4444; color: #fff; }
+
+.admin-bulk-btn--unlock {
+	background: rgba(245, 158, 11, 0.15);
+	border-color: rgba(245, 158, 11, 0.4);
+	color: #fbbf24;
+}
+.admin-bulk-btn--unlock:hover { background: #f59e0b; color: #fff; }
+
+.admin-bulk-btn--warning {
+	background: rgba(234, 88, 12, 0.15);
+	border-color: rgba(234, 88, 12, 0.4);
+	color: #fb923c;
+}
+.admin-bulk-btn--warning:hover { background: #ea580c; color: #fff; }
+
+.admin-bulk-bar__clear {
+	background: transparent;
+	border: none;
+	color: #94a3b8;
+	font-size: 1.1rem;
+	cursor: pointer;
+	padding: 4px;
+	border-radius: 4px;
+	display: flex;
+	align-items: center;
+}
+.admin-bulk-bar__clear:hover { color: #fff; background: rgba(255,255,255,0.1); }
+
+/* ═══════════════════════════════════════════════
+   Active Sessions Tab & Grid
+═══════════════════════════════════════════════ */
+.admin-tab--sessions:hover {
+	background: rgba(168, 85, 247, 0.06);
+	color: #9333ea;
+}
+.admin-tab--sessions.admin-tab--active {
+	background: rgba(168, 85, 247, 0.08) !important;
+	color: #9333ea !important;
+	border-bottom-color: #a855f7 !important;
+}
+.admin-tab__badge--sessions {
+	background: rgba(168, 85, 247, 0.12);
+	color: #9333ea;
+}
+
+.admin-sessions-panel {
+	background: #fff;
+	border-radius: 12px;
+	padding: 24px;
+	border: 1px solid rgba(220, 38, 38, 0.12);
+	box-shadow: 0 4px 18px rgba(21, 33, 52, 0.08);
+}
+html[data-theme="dark"] .admin-sessions-panel {
+	background: rgba(8, 17, 31, 0.92);
+	border-color: rgba(239, 68, 68, 0.20);
+}
+
+.admin-sessions-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+	gap: 16px;
+}
+
+.admin-session-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 18px;
+	border-radius: 10px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	transition: all 150ms ease;
+}
+html[data-theme="dark"] .admin-session-card {
+	background: rgba(15, 23, 42, 0.6);
+	border-color: rgba(51, 65, 85, 0.6);
+}
+
+.admin-session-card:hover {
+	border-color: rgba(168, 85, 247, 0.4);
+	box-shadow: 0 4px 12px rgba(168, 85, 247, 0.1);
+}
+
+.admin-session-card__avatar {
+	width: 38px;
+	height: 38px;
+	border-radius: 8px;
+	background: rgba(168, 85, 247, 0.12);
+	color: #9333ea;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 1.1rem;
+
+}
+
+.admin-session-card__info {
+	flex: 1;
+	margin: 0 12px;
+}
+
+.admin-session-card__name {
+	display: block;
+	font-weight: 800;
+	font-size: 0.92rem;
+	color: #0f172a;
+}
+html[data-theme="dark"] .admin-session-card__name { color: #f8fafc; }
+
+.admin-session-card__expiry {
+	display: block;
+	font-size: 0.75rem;
+	color: #64748b;
+	margin-top: 2px;
+}
+
+.admin-kick-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 12px;
+	border-radius: 6px;
+	border: 1px solid rgba(239, 68, 68, 0.3);
+	background: rgba(239, 68, 68, 0.08);
+	color: #ef4444;
+	font-weight: 700;
+	font-size: 0.78rem;
+	cursor: pointer;
+	transition: all 130ms ease;
+}
+.admin-kick-btn:hover {
+	background: #ef4444;
+	color: #fff;
+}
+
+/* ═══════════════════════════════════════════════
+   Remote Shutdown / Restart — Action Menu Items
+═══════════════════════════════════════════════ */
+
+/* Shutdown (red) */
+.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link .p-menuitem-icon,
+.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link .p-menuitem-text {
+	color: #dc2626 !important;
+}
+.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link:hover {
+	background: rgba(220, 38, 38, 0.09) !important;
+}
+
+/* Restart (amber-orange) */
+.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link .p-menuitem-icon,
+.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link .p-menuitem-text {
+	color: #ea580c !important;
+}
+.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link:hover {
+	background: rgba(234, 88, 12, 0.09) !important;
+}
+
+/* ═══════════════════════════════════════════════
+   Computers Bulk Bar
+═══════════════════════════════════════════════ */
+.admin-bulk-bar--computers {
+	background: linear-gradient(135deg, rgba(124, 45, 18, 0.97), rgba(154, 52, 18, 0.97)) !important;
+	border-color: rgba(234, 88, 12, 0.4) !important;
+}
+
+html[data-theme="dark"] .admin-bulk-bar--computers {
+	background: linear-gradient(135deg, rgba(67, 20, 7, 0.97), rgba(91, 33, 12, 0.97)) !important;
+	border-color: rgba(249, 115, 22, 0.34) !important;
+}
+
+/* Shutdown bulk button */
+.admin-bulk-btn--shutdown {
+	background: rgba(220, 38, 38, 0.90) !important;
+	border-color: rgba(185, 28, 28, 0.6) !important;
+	color: #fff !important;
+}
+.admin-bulk-btn--shutdown:hover:not(:disabled) {
+	background: #b91c1c !important;
+	transform: translateY(-1px) !important;
+	box-shadow: 0 4px 14px rgba(185, 28, 28, 0.45) !important;
+}
+
+/* Restart bulk button */
+.admin-bulk-btn--restart {
+	background: rgba(234, 88, 12, 0.90) !important;
+	border-color: rgba(194, 65, 12, 0.6) !important;
+	color: #fff !important;
+}
+.admin-bulk-btn--restart:hover:not(:disabled) {
+	background: #c2410c !important;
+	transform: translateY(-1px) !important;
+	box-shadow: 0 4px 14px rgba(194, 65, 12, 0.45) !important;
+}
+
+/* ═══════════════════════════════════════════════
+   Shutdown Dialog — Warning Box
+═══════════════════════════════════════════════ */
+.shutdown-warning-box {
+	background: rgba(234, 88, 12, 0.09) !important;
+	border-color: rgba(234, 88, 12, 0.32) !important;
+	border-left: 4px solid #ea580c !important;
+}
+
+html[data-theme="dark"] .shutdown-warning-box {
+	background: rgba(124, 45, 18, 0.18) !important;
+	border-color: rgba(249, 115, 22, 0.32) !important;
+	border-left-color: #f97316 !important;
+}
+
+/* ═══════════════════════════════════════════════
+   Shutdown Dialog — Type Toggle Buttons
+═══════════════════════════════════════════════ */
+.shutdown-type-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1;
+	justify-content: center;
+	padding: 11px 14px;
+	border-radius: 10px;
+	border: 1.5px solid rgba(100, 116, 139, 0.22);
+	background: rgba(248, 250, 252, 0.80);
+	color: #64748b;
+	font-family: inherit;
+	font-size: 0.9rem;
+	font-weight: 800;
+	cursor: pointer;
+	transition: all 160ms ease;
+}
+
+html[data-theme="dark"] .shutdown-type-btn {
+	background: rgba(15, 23, 42, 0.70);
+	border-color: rgba(148, 163, 184, 0.18);
+	color: #94a3b8;
+}
+
+.shutdown-type-btn:hover:not(.shutdown-type-btn--active) {
+	background: rgba(248, 250, 252, 1);
+	border-color: rgba(100, 116, 139, 0.40);
+}
+
+/* Active: Shutdown (red) */
+.shutdown-type-btn--active-shutdown {
+	background: linear-gradient(135deg, rgba(220, 38, 38, 0.12), rgba(185, 28, 28, 0.08)) !important;
+	border-color: rgba(220, 38, 38, 0.48) !important;
+	color: #dc2626 !important;
+	box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.10);
+}
+
+html[data-theme="dark"] .shutdown-type-btn--active-shutdown {
+	background: rgba(220, 38, 38, 0.16) !important;
+	border-color: rgba(239, 68, 68, 0.46) !important;
+	color: #f87171 !important;
+}
+
+/* Active: Restart (orange) */
+.shutdown-type-btn--active-restart {
+	background: linear-gradient(135deg, rgba(234, 88, 12, 0.12), rgba(194, 65, 12, 0.08)) !important;
+	border-color: rgba(234, 88, 12, 0.48) !important;
+	color: #ea580c !important;
+	box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.10);
+}
+
+html[data-theme="dark"] .shutdown-type-btn--active-restart {
+	background: rgba(234, 88, 12, 0.16) !important;
+	border-color: rgba(249, 115, 22, 0.46) !important;
+	color: #f97316 !important;
 }
