@@ -4,43 +4,18 @@
 .admin-shell {
 	min-height: 100vh;
 	background:
-		radial-gradient(circle at 8% 14%, rgba(220, 38, 38, 0.10), transparent 26%),
-		radial-gradient(circle at 92% 6%, rgba(239, 68, 68, 0.08), transparent 24%),
-		linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.86) 34%),
-		#f4f7fb;
-	color: #172033;
-	/* Fading red edge glow */
-	box-shadow: inset 0 0 80px rgba(220, 38, 38, 0.08), inset 6px 0 40px rgba(220, 38, 38, 0.06), inset -6px 0 40px rgba(220, 38, 38, 0.06);
+		radial-gradient(circle at 10% 10%, rgba(14, 165, 233, 0.08), transparent 30%),
+		radial-gradient(circle at 90% 10%, rgba(99, 102, 241, 0.06), transparent 30%),
+		linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+	color: #0f172a;
 }
 
 html[data-theme="dark"] .admin-shell {
 	background:
-		radial-gradient(circle at 8% 14%, rgba(220, 38, 38, 0.12), transparent 26%),
-		radial-gradient(circle at 92% 6%, rgba(239, 68, 68, 0.09), transparent 24%),
-		linear-gradient(180deg, rgba(8,17,31,0.96), rgba(12,22,38,0.98) 42%),
-		#08111f;
-	color: #e5edf8;
-	box-shadow: inset 0 0 100px rgba(220, 38, 38, 0.10), inset 6px 0 60px rgba(220, 38, 38, 0.07), inset -6px 0 60px rgba(220, 38, 38, 0.07);
-}
-
-/* Red edge border lines */
-.admin-shell::before,
-.admin-shell::after {
-	content: "";
-	position: fixed;
-	top: 0;
-	bottom: 0;
-	width: 4px;
-	z-index: 9999;
-	pointer-events: none;
-}
-.admin-shell::before {
-	left: 0;
-	background: linear-gradient(180deg, transparent, rgba(220,38,38,0.7) 30%, rgba(239,68,68,0.9) 50%, rgba(220,38,38,0.7) 70%, transparent);
-}
-.admin-shell::after {
-	right: 0;
-	background: linear-gradient(180deg, transparent, rgba(220,38,38,0.7) 30%, rgba(239,68,68,0.9) 50%, rgba(220,38,38,0.7) 70%, transparent);
+		radial-gradient(circle at 10% 10%, rgba(14, 165, 233, 0.10), transparent 30%),
+		radial-gradient(circle at 90% 10%, rgba(99, 102, 241, 0.08), transparent 30%),
+		linear-gradient(180deg, #090d16 0%, #0f172a 100%);
+	color: #f1f5f9;
 }
 
 /* ═══════════════════════════════════════════════
@@ -54,18 +29,18 @@ html[data-theme="dark"] .admin-shell {
 	align-items: center;
 	justify-content: space-between;
 	gap: 18px;
-	min-height: 72px;
-	padding: 0 clamp(74px, 7vw, 108px) 0 clamp(18px, 4vw, 56px);
+	min-height: 64px;
+	padding: 0 clamp(40px, 5vw, 80px) 0 clamp(18px, 3vw, 42px);
 	background: rgba(255, 255, 255, 0.88);
-	border-bottom: 1px solid rgba(220, 38, 38, 0.18);
-	backdrop-filter: blur(18px);
-	box-shadow: 0 4px 20px rgba(220, 38, 38, 0.08), 0 10px 30px rgba(15, 23, 42, 0.07);
+	border-bottom: 1px solid rgba(14, 165, 233, 0.16);
+	backdrop-filter: blur(16px);
+	box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
 }
 
 html[data-theme="dark"] .admin-nav {
-	background: rgba(8, 17, 31, 0.88);
-	border-bottom-color: rgba(239, 68, 68, 0.22);
-	box-shadow: 0 4px 20px rgba(220, 38, 38, 0.12), 0 10px 30px rgba(0, 0, 0, 0.24);
+	background: rgba(9, 13, 22, 0.88);
+	border-bottom-color: rgba(56, 189, 248, 0.16);
+	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
 }
 
 .admin-nav__brand {
@@ -75,15 +50,15 @@ html[data-theme="dark"] .admin-nav {
 }
 
 .admin-nav__brand img {
-	width: 42px;
-	height: 42px;
+	width: 36px;
+	height: 36px;
 	object-fit: contain;
 }
 
 .admin-nav__brand-title {
-	color: #102a43;
+	color: #0f172a;
 	font-weight: 900;
-	font-size: 1rem;
+	font-size: 0.95rem;
 }
 
 html[data-theme="dark"] .admin-nav__brand-title {
@@ -92,29 +67,23 @@ html[data-theme="dark"] .admin-nav__brand-title {
 
 .admin-nav__brand-divider {
 	width: 1px;
-	height: 24px;
-	background: rgba(220, 38, 38, 0.3);
+	height: 20px;
+	background: rgba(14, 165, 233, 0.25);
 }
 
 .admin-badge {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 12px;
+	padding: 3px 10px;
 	border-radius: 999px;
-	background: linear-gradient(135deg, #dc2626, #b91c1c);
+	background: linear-gradient(135deg, #0284c7, #0369a1);
 	color: #ffffff;
-	font-size: 0.76rem;
+	font-size: 0.72rem;
 	font-weight: 900;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
-	animation: pulse-badge 2.8s ease-in-out infinite;
-}
-
-@keyframes pulse-badge {
-	0%, 100% { box-shadow: 0 4px 14px rgba(220,38,38,0.4); }
-	50% { box-shadow: 0 4px 24px rgba(220,38,38,0.7); }
+	box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
 }
 
 .admin-nav__actions {
@@ -131,18 +100,18 @@ html[data-theme="dark"] .admin-nav__brand-title {
 	padding: 0;
 	border: 0;
 	background: transparent;
-	color: #334155;
-	font-size: 0.92rem;
+	color: #475569;
+	font-size: 0.88rem;
 	font-weight: 800;
 	font-family: inherit;
 	cursor: pointer;
 	transition: color 160ms ease;
 }
 
-.admin-back-btn:hover { color: #dc2626; }
+.admin-back-btn:hover { color: #0284c7; }
 
 html[data-theme="dark"] .admin-back-btn { color: #cbd5e1; }
-html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
+html[data-theme="dark"] .admin-back-btn:hover { color: #38bdf8; }
 
 /* ═══════════════════════════════════════════════
    Hero Banner (mirrors dashboard-hero)
@@ -150,13 +119,14 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 .admin-hero {
 	position: relative;
 	overflow: hidden;
-	padding: 12px clamp(18px, 3vw, 42px) 18px;
+	padding: 10px clamp(18px, 3vw, 42px) 10px;
 	background:
-		linear-gradient(135deg, rgba(59,7,7,0.97), rgba(153,27,27,0.96) 50%, rgba(185,28,28,0.94)),
-		linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px),
-		linear-gradient(0deg, rgba(255,255,255,0.06) 1px, transparent 1px);
-	background-size: auto, 44px 44px, 44px 44px;
+		linear-gradient(135deg, #0b1329 0%, #1e293b 45%, #0284c7 100%),
+		linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+		linear-gradient(0deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+	background-size: auto, 36px 36px, 36px 36px;
 	color: #ffffff;
+	box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
 }
 
 .admin-hero::after {
@@ -164,7 +134,7 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #f87171; }
 	position: absolute;
 	inset: auto -10% -42% -10%;
 	height: 60%;
-	background: radial-gradient(ellipse at center, rgba(255,255,255,0.18), transparent 66%);
+	background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.18), transparent 66%);
 	pointer-events: none;
 }
 
