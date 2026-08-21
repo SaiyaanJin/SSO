@@ -2332,3 +2332,335 @@ html[data-theme="dark"] .dashboard-overview__countdown--done {
 	50%       { opacity: 0.62; }
 }
 
+/* ─────────────────────────────────────────
+   Floating Speed Dial / Quick Portals Button
+───────────────────────────────────────── */
+.floating-speeddial {
+	position: fixed;
+	bottom: 28px;
+	right: 28px;
+	z-index: 99999;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}
+
+.floating-speeddial__fab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	height: 52px;
+	padding: 0 20px 0 10px;
+	border: 1px solid rgba(255, 255, 255, 0.4);
+	border-radius: 999px;
+	background: linear-gradient(135deg, #0b1329 0%, #1e293b 50%, #0284c7 100%);
+	color: #ffffff;
+	font-weight: 850;
+	font-size: 0.9rem;
+	cursor: pointer;
+	box-shadow:
+		0 12px 32px rgba(2, 132, 199, 0.38),
+		0 4px 12px rgba(11, 19, 41, 0.3),
+		0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+	backdrop-filter: blur(16px);
+	transition:
+		transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+		box-shadow 240ms ease,
+		border-color 240ms ease;
+}
+
+.floating-speeddial:hover .floating-speeddial__fab,
+.floating-speeddial--open .floating-speeddial__fab {
+	transform: scale(1.05);
+	border-color: rgba(56, 189, 248, 0.6);
+	box-shadow:
+		0 18px 42px rgba(2, 132, 199, 0.48),
+		0 6px 18px rgba(11, 19, 41, 0.4),
+		0 0 0 2px rgba(56, 189, 248, 0.3) inset;
+}
+
+.floating-speeddial__fab-icon-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	background: #ffffff;
+	overflow: hidden;
+	box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.floating-speeddial__fab-logo {
+	width: 26px;
+	height: 26px;
+	object-fit: contain;
+	transition: transform 240ms ease, opacity 240ms ease;
+}
+
+.floating-speeddial__fab-close {
+	position: absolute;
+	font-size: 1.1rem;
+	color: #0f172a;
+	opacity: 0;
+	transform: scale(0.4) rotate(-90deg);
+	transition: transform 240ms ease, opacity 240ms ease;
+}
+
+.floating-speeddial--open .floating-speeddial__fab-logo {
+	opacity: 0;
+	transform: scale(0.4) rotate(90deg);
+}
+
+.floating-speeddial--open .floating-speeddial__fab-close {
+	opacity: 1;
+	transform: scale(1) rotate(0deg);
+}
+
+.floating-speeddial__fab-label {
+	letter-spacing: 0.02em;
+}
+
+.floating-speeddial__fab-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: #38bdf8;
+	color: #0b1329;
+	font-size: 0.72rem;
+	font-weight: 900;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.floating-speeddial__menu {
+	position: absolute;
+	bottom: calc(100% + 12px);
+	right: 0;
+	width: min(340px, 92vw);
+	border: 1px solid rgba(14, 165, 233, 0.22);
+	border-radius: 16px;
+	background: rgba(255, 255, 255, 0.96);
+	backdrop-filter: blur(20px);
+	box-shadow:
+		0 24px 60px rgba(15, 23, 42, 0.25),
+		0 8px 24px rgba(2, 132, 199, 0.15);
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: translateY(16px) scale(0.95);
+	transform-origin: bottom right;
+	transition:
+		opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
+		transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+		visibility 240ms ease;
+	overflow: visible;
+}
+
+/* Hover bridge pseudo element so moving cursor from FAB button up to menu never loses hover focus */
+.floating-speeddial__menu::after {
+	content: "";
+	position: absolute;
+	top: 100%;
+	left: -20px;
+	right: -20px;
+	height: 30px;
+}
+
+.floating-speeddial:hover .floating-speeddial__menu,
+.floating-speeddial--open .floating-speeddial__menu {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transform: translateY(0) scale(1);
+}
+
+html[data-theme="dark"] .floating-speeddial__menu {
+	border-color: rgba(56, 189, 248, 0.22);
+	background: rgba(11, 19, 41, 0.96);
+	box-shadow:
+		0 24px 60px rgba(0, 0, 0, 0.55),
+		0 8px 24px rgba(56, 189, 248, 0.12);
+}
+
+.floating-speeddial__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 16px;
+	border-bottom: 1px solid rgba(14, 165, 233, 0.12);
+	border-top-left-radius: 16px;
+	border-top-right-radius: 16px;
+	background: linear-gradient(135deg, rgba(2, 132, 199, 0.08), rgba(99, 102, 241, 0.04));
+}
+
+html[data-theme="dark"] .floating-speeddial__header {
+	border-bottom-color: rgba(56, 189, 248, 0.12);
+	background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(99, 102, 241, 0.06));
+}
+
+.floating-speeddial__header-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: #0f172a;
+	font-weight: 850;
+	font-size: 0.88rem;
+}
+
+html[data-theme="dark"] .floating-speeddial__header-title {
+	color: #f8fafc;
+}
+
+.floating-speeddial__header-title i {
+	color: #0284c7;
+	font-size: 1rem;
+}
+
+html[data-theme="dark"] .floating-speeddial__header-title i {
+	color: #38bdf8;
+}
+
+.floating-speeddial__header-badge {
+	font-size: 0.72rem;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: rgba(2, 132, 199, 0.1);
+	color: #0284c7;
+}
+
+html[data-theme="dark"] .floating-speeddial__header-badge {
+	background: rgba(56, 189, 248, 0.14);
+	color: #38bdf8;
+}
+
+.floating-speeddial__items {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px;
+	max-height: 380px;
+	overflow-y: auto;
+	border-bottom-left-radius: 16px;
+	border-bottom-right-radius: 16px;
+}
+
+.floating-speeddial__item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	text-decoration: none;
+	color: #1e293b;
+	background: transparent;
+	transition:
+		background 160ms ease,
+		transform 160ms ease;
+}
+
+html[data-theme="dark"] .floating-speeddial__item {
+	color: #e2e8f0;
+}
+
+.floating-speeddial__item:hover {
+	background: rgba(2, 132, 199, 0.08);
+	transform: translateX(-3px);
+}
+
+html[data-theme="dark"] .floating-speeddial__item:hover {
+	background: rgba(56, 189, 248, 0.12);
+}
+
+.floating-speeddial__item-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	border-radius: 999px;
+	color: #ffffff;
+	font-size: 0.95rem;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.floating-speeddial__item--amber .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #d97706, #b45309);
+}
+
+.floating-speeddial__item--teal .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #0d9488, #0f766e);
+}
+
+.floating-speeddial__item--violet .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #9333ea, #7e22ce);
+}
+
+.floating-speeddial__item--blue .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #2563eb, #1d4ed8);
+}
+
+.floating-speeddial__item--indigo .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #4f46e5, #4338ca);
+}
+
+.floating-speeddial__item--red .floating-speeddial__item-icon {
+	background: linear-gradient(135deg, #e11d48, #be123c);
+}
+
+.floating-speeddial__item-info {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.floating-speeddial__item-title {
+	font-weight: 800;
+	font-size: 0.88rem;
+	line-height: 1.2;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.floating-speeddial__item-desc {
+	font-size: 0.73rem;
+	color: #64748b;
+	margin-top: 2px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+html[data-theme="dark"] .floating-speeddial__item-desc {
+	color: #94a3b8;
+}
+
+.floating-speeddial__item-arrow {
+	font-size: 0.78rem;
+	color: #94a3b8;
+	opacity: 0.5;
+	transition: opacity 160ms ease, transform 160ms ease, color 160ms ease;
+}
+
+.floating-speeddial__item:hover .floating-speeddial__item-arrow {
+	opacity: 1;
+	color: #0284c7;
+	transform: translate(2px, -2px);
+}
+
+html[data-theme="dark"] .floating-speeddial__item:hover .floating-speeddial__item-arrow {
+	color: #38bdf8;
+}
+
+

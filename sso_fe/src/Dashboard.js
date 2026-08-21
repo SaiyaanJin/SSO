@@ -30,66 +30,116 @@ const formatCountdown = (totalSeconds) => {
 
 const quickLinks = [
 	{
+		label: "Finance Website",
+		icon: "pi pi-wallet",
+		url: "https://fin.posoco.in/posoco",
+		tone: "amber",
+	},
+	{
+		label: "Attendance Website",
+		icon: "pi pi-clock",
+		url: "https://ams.posoco.in/ams/loginn.aspx",
+		tone: "teal",
+	},
+	{
+		label: "HR Website",
+		icon: "pi pi-users",
+		url: "https://hr.posoco.in/login.aspx?ReturnUrl=%2f",
+		tone: "violet",
+	},
+	{
+		label: "E-Office Website",
+		icon: "pi pi-file-edit",
+		url: "https://eoffice.grid-india.in/",
+		tone: "blue",
+	},
+	{
+		label: "Grid India Website",
+		icon: "pi pi-globe",
+		url: "https://grid-india.in/en/",
+		tone: "indigo",
+	},
+	{
+		label: "ERLDC Website",
+		icon: "pi pi-bolt",
+		url: "https://erldc.in/",
+		tone: "red",
+	},
+];
+
+const floatingQuickLinks = [
+	{
 		label: "ERLDC Discussions",
 		icon: "pi pi-users",
 		url: "https://engage.cloud.microsoft/main/groups/eyJfdHlwZSI6Ikdyb3VwIiwiaWQiOiIxOTY5ODAzNDI3ODQifQ",
 		tone: "violet",
+		shortDesc: "Microsoft Engage Group",
 	},
 	{
 		label: "New WBES",
 		icon: "pi pi-globe",
 		url: "https://newwbes.grid-india.in/",
 		tone: "teal",
+		shortDesc: "Web-Based Energy Scheduling",
 	},
 	{
 		label: "Grid-India Reporting",
 		icon: "pi pi-file-pdf",
 		url: "https://report.erldc.in/POSOCO/Account/Login?ReturnUrl=%2fPOSOCO%2f",
 		tone: "red",
+		shortDesc: "Reporting Portal",
 	},
 	{
 		label: "ERLDC Flasher",
 		icon: "pi pi-desktop",
 		url: "https://erldc.in/wp-login",
 		tone: "green",
+		shortDesc: "ERLDC Flasher Login",
 	},
 	{
 		label: "NOAR",
 		icon: "pi pi-lock-open",
 		url: "https://noar.in/landing",
 		tone: "blue",
+		shortDesc: "National Open Access Registry",
 	},
 	{
 		label: "ERLDC LC Module",
 		icon: "pi pi-ban",
 		url: "https://mdp.erldc.in/outage/Account/Login?ReturnUrl=%2foutage",
 		tone: "amber",
+		shortDesc: "Outage Management Module",
 	},
 	{
 		label: "RTG Portal",
 		icon: "pi pi-eye",
 		url: "https://rtg.grid-india.in/",
 		tone: "indigo",
+		shortDesc: "Real-Time Grid Portal",
 	},
 	{
 		label: "ERPC PDMS",
 		icon: "pi pi-database",
 		url: "https://www.erpc-protectiondb.in/",
 		tone: "red",
+		shortDesc: "Protection DB Management",
 	},
 	{
 		label: "Logbook",
 		icon: "pi pi-file-edit",
 		url: "https://logbook.erldc.in/login",
 		tone: "teal",
+		shortDesc: "Control Room Logbook",
 	},
 	{
 		label: "Technical Paper Guideline",
 		icon: "pi pi-file-excel",
 		url: "https://docs.google.com/spreadsheets/d/1MQX-RcXbJRK024lQySHTws9UmyhC5LsIMWigqubtxYg/edit?usp=sharing",
 		tone: "green",
+		shortDesc: "Guidelines & Spreadsheet",
 	},
 ];
+
 
 const applications = [
 	{
@@ -248,6 +298,7 @@ const SESSION_WARNING_THRESHOLD = 5 * 60; // show warning when <5 min remain
 export default function Dashboard() {
 	const navigate = useNavigate();
 	const [query, setQuery] = useState("");
+	const [isFabOpen, setIsFabOpen] = useState(false);
 	const [activeCategory, setActiveCategory] = useState("All");
 	const [isCheckingSession, setIsCheckingSession] = useState(true);
 	const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
@@ -386,7 +437,7 @@ export default function Dashboard() {
 
 	const handleStartEdit = (app) => {
 		const isStatic = applications.some((staticApp) => staticApp.title === app.title || (app.originalTitle && staticApp.title === app.originalTitle));
-		
+
 		setEditingApp(app);
 		setEditAppTitle(app.title);
 		setEditAppDesc(app.desc);
@@ -445,7 +496,7 @@ export default function Dashboard() {
 				category: "Custom"
 			};
 
-			const newCustom = customApps.map((customApp) => 
+			const newCustom = customApps.map((customApp) =>
 				customApp.title === editingApp.title ? updatedApp : customApp
 			);
 			setCustomApps(newCustom);
@@ -480,7 +531,7 @@ export default function Dashboard() {
 			let resolvedApp = modification ? { ...app, ...modification } : app;
 
 			// CRMS-ERLDC: links are kept with raw URLs; AppCard injects the token at click time
-			
+
 			return resolvedApp;
 		});
 	}, [token, deletedStaticTitles, modifiedStaticApps]);
@@ -591,7 +642,7 @@ export default function Dashboard() {
 				icon: editQuickLinkIcon,
 			};
 
-			const newCustom = customQuickLinks.map((customLink) => 
+			const newCustom = customQuickLinks.map((customLink) =>
 				customLink.label === editingQuickLink.label ? updatedLink : customLink
 			);
 			setCustomQuickLinks(newCustom);
@@ -709,7 +760,7 @@ export default function Dashboard() {
 		const ws = XLSX.utils.json_to_sheet(rows);
 		// Set column widths
 		ws["!cols"] = [
-			{ wch: 7  }, // S.No.
+			{ wch: 7 }, // S.No.
 			{ wch: 32 }, // Name
 			{ wch: 36 }, // Department
 			{ wch: 14 }, // Employee ID
@@ -947,7 +998,7 @@ export default function Dashboard() {
 					if (current >= total) clearInterval(interval);
 				}, 28);
 			})
-			.catch(() => {}); // silently ignore if backend unreachable
+			.catch(() => { }); // silently ignore if backend unreachable
 	}, []);
 
 	// Fetch today's first punch-in time for user 00162 (once per calendar day)
@@ -960,12 +1011,10 @@ export default function Dashboard() {
 				const data = JSON.parse(cached);
 				if (data.date === today && data.punch_time && data.punch_time !== "NP" && data.punch_time !== "ERROR") {
 					setPunchInTime(data.punch_time);
-					if (data.lc_utilized !== undefined && Number(data.punch_time.split(':')[0])>8 && Number(data.punch_time.split(':')[1])>29) 
-					{
-						setLcUtilized(Number(data.lc_utilized)+1);
+					if (data.lc_utilized !== undefined && Number(data.punch_time.split(':')[0]) > 8 && Number(data.punch_time.split(':')[1]) > 29) {
+						setLcUtilized(Number(data.lc_utilized) + 1);
 					}
-					else if (data.lc_utilized !== undefined ) 
-					{
+					else if (data.lc_utilized !== undefined) {
 						setLcUtilized(Number(data.lc_utilized));
 					}
 					return;
@@ -973,9 +1022,9 @@ export default function Dashboard() {
 			}
 		} catch { /* ignore parse errors */ }
 		const AMS_URL = `${SSO_API}/attendance-punch`;
-		
+
 		const token = localStorage.getItem("token");
-		axios.get(AMS_URL, { 
+		axios.get(AMS_URL, {
 			responseType: 'text',
 			headers: { Token: token }
 		})
@@ -985,14 +1034,14 @@ export default function Dashboard() {
 				const parser = new DOMParser();
 				const doc = parser.parseFromString(html, "text/html");
 				const cells = doc.querySelectorAll("td");
-				
+
 				let foundTime = "NP"; // Default to No Punch
 				let maxLc = 0;
 
 				for (const td of cells) {
 					// Convert HTML tags (like <br>) to spaces before replacing whitespace, so "17<br>09:43" becomes "17 09:43" instead of "1709:43"
 					const text = td.innerHTML.replace(/<[^>]+>/g, " ").trim().replace(/\s+/g, " ");
-					
+
 					// Scan for LC: X
 					const lcMatch = text.match(/LC:\s*(\d+)/i);
 					if (lcMatch) {
@@ -1190,6 +1239,15 @@ export default function Dashboard() {
 					)}
 					<button
 						type="button"
+						className="nav-dir-btn"
+						onClick={() => navigate("/leave")}
+						title="View and apply for your department's leave calendar"
+					>
+						<i className="pi pi-calendar" aria-hidden="true" />
+						<span>Leave Management</span>
+					</button>
+					<button
+						type="button"
 						className="nav-dir-btn nav-changepwd-btn"
 						onClick={() => navigate("/reset-password")}
 						title="Change your Active Directory password via OTP"
@@ -1274,18 +1332,17 @@ export default function Dashboard() {
 					</div>
 					{/* ── Attendance punch widget — only for user 00162 ── */}
 					{currentUserId === "00162" && (
-						<div 
+						<div
 							className="dashboard-overview__session-card dashboard-overview__punch-card"
 							style={{ "--session-progress": `${workCountdown && !workCountdown.done ? Math.max(0, Math.min(100, (workCountdown.remaining / 30840) * 100)) : 0}%` }}
 						>
-							<span 
+							<span
 								style={{ color: "black" }}
-								className={`dashboard-overview__countdown ${
-									!punchInTime || punchInTime === "NP" || punchInTime === "ERROR" ? "" 
+								className={`dashboard-overview__countdown ${!punchInTime || punchInTime === "NP" || punchInTime === "ERROR" ? ""
 									: workCountdown?.done ? "dashboard-overview__countdown--done"
-									: workCountdown?.remaining < 1800 ? "dashboard-overview__countdown--soon"
-									: ""
-								}`}
+										: workCountdown?.remaining < 1800 ? "dashboard-overview__countdown--soon"
+											: ""
+									}`}
 							>
 								<i className={!punchInTime ? "pi pi-spin pi-spinner" : punchInTime === "ERROR" ? "pi pi-exclamation-triangle" : punchInTime === "NP" ? "pi pi-calendar-times" : workCountdown?.done ? "pi pi-check-circle" : "pi pi-stopwatch"} aria-hidden="true" />
 								{!punchInTime ? "Loading..." : punchInTime === "ERROR" ? "Fetch Failed" : punchInTime === "NP" ? "No Punch" : workCountdown?.text ?? "--:--:--"}
@@ -1399,7 +1456,7 @@ export default function Dashboard() {
 				<div className="section-heading" id="quick-links">
 					<div>
 						<p>Priority access</p>
-						<h2>Quick Links</h2>
+						<h2>Grid-India Quick Links</h2>
 					</div>
 					<span>{allQuickLinks.length} external portals</span>
 				</div>
@@ -1479,7 +1536,7 @@ export default function Dashboard() {
 						/>
 					))}
 					{userDepartment === "Information Technology (IT)" && (
-						<article 
+						<article
 							className="app-card app-card--add-placeholder"
 							onClick={() => setShowAddAppDialog(true)}
 						>
@@ -2112,6 +2169,60 @@ export default function Dashboard() {
 					</form>
 				</Dialog>
 			</section>
+
+			{/* ── Floating Quick Links Speed Dial ────────────────────── */}
+			<div
+				className={`floating-speeddial ${isFabOpen ? "floating-speeddial--open" : ""}`}
+				onMouseEnter={() => setIsFabOpen(true)}
+				onMouseLeave={() => setIsFabOpen(false)}
+			>
+				<div className="floating-speeddial__menu" role="menu" aria-label="Quick Links">
+					<div className="floating-speeddial__header">
+						<div className="floating-speeddial__header-title">
+							<i className="pi pi-link" aria-hidden="true" />
+							<span>Quick Links</span>
+						</div>
+						<span className="floating-speeddial__header-badge">{floatingQuickLinks.length} Links</span>
+					</div>
+					<div className="floating-speeddial__items">
+						{floatingQuickLinks.map((portal) => (
+							<a
+								key={portal.label}
+								href={portal.url}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={`floating-speeddial__item floating-speeddial__item--${portal.tone}`}
+								role="menuitem"
+							>
+								<span className="floating-speeddial__item-icon">
+									<i className={portal.icon} aria-hidden="true" />
+								</span>
+								<div className="floating-speeddial__item-info">
+									<span className="floating-speeddial__item-title">{portal.label}</span>
+									<span className="floating-speeddial__item-desc">{portal.shortDesc}</span>
+								</div>
+								<i className="pi pi-external-link floating-speeddial__item-arrow" aria-hidden="true" />
+							</a>
+						))}
+					</div>
+				</div>
+
+				<button
+					type="button"
+					className="floating-speeddial__fab"
+					onClick={() => setIsFabOpen((prev) => !prev)}
+					aria-expanded={isFabOpen}
+					aria-label="Quick Links"
+					title="Quick Links Portals"
+				>
+					<div className="floating-speeddial__fab-icon-wrap">
+						<img src={GILogo} alt="Grid India" className="floating-speeddial__fab-logo" />
+						<i className="pi pi-times floating-speeddial__fab-close" aria-hidden="true" />
+					</div>
+					<span className="floating-speeddial__fab-label">External Links</span>
+					<span className="floating-speeddial__fab-badge">{floatingQuickLinks.length}</span>
+				</button>
+			</div>
 		</main>
 	);
 }
