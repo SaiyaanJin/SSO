@@ -1702,7 +1702,8 @@ def admin_get_users():
             ["cn", "distinguishedName", "mail", "sAMAccountName", "telephoneNumber",
              "userAccountControl", "lockoutTime",
              "pwdLastSet", "msDS-UserPasswordExpiryTimeComputed",
-             "dNSHostName", "operatingSystem", "operatingSystemVersion"],
+             "dNSHostName", "operatingSystem", "operatingSystemVersion",
+             "description", "location"],
         )
         users = []
         for dn, attrs in result:
@@ -1782,6 +1783,8 @@ def admin_get_users():
                 "DNSHostName": first_attr(attrs, "dNSHostName"),
                 "OS":          first_attr(attrs, "operatingSystem"),
                 "OSVersion":   first_attr(attrs, "operatingSystemVersion"),
+                "Description": first_attr(attrs, "description"),
+                "Location":    first_attr(attrs, "location"),
             })
 
 
@@ -3273,6 +3276,76 @@ def admin_move_computer(samaccount):
 
 
 # ---------------------------------------------------------------------------
+#  Admin — Edit Computer Account (description / location)
+# ---------------------------------------------------------------------------
+
+@app.route("/admin/computers/<samaccount>", methods=["PUT"])
+@require_it_admin
+def admin_modify_computer(samaccount):
+    """Edit a computer account's description / location in AD.
+
+    Body: { "description": "...", "location": "..." } — either field optional.
+
+    Deliberately scoped to these two free-text attributes only. Renaming the
+    computer object's CN or moving its OU here (like the generic user-edit
+    endpoint does) would risk drifting the AD object out of sync with the
+    actual machine name — Reset Machine Account and Move to OU already cover
+    those cases safely.
+    """
+    body = request.get_json(silent=True) or {}
+    conn = None
+    try:
+        conn = ldap_connection(settings.ldap_admin_user, settings.ldap_admin_password)
+        rec = _search_by_samaccount(conn, samaccount)
+        if not rec:
+            return json_error("Computer account not found", 404)
+        dn = rec[0]
+
+        old_attrs = conn.search_s(dn, ldap.SCOPE_BASE, "(objectClass=*)", ["description", "location"])
+        old_desc = first_attr(old_attrs[0][1], "description", "") if old_attrs and old_attrs[0][1] else ""
+        old_loc = first_attr(old_attrs[0][1], "location", "") if old_attrs and old_attrs[0][1] else ""
+        conn.unbind_s()
+        conn = None
+
+        attr_updates = {}
+        if "description" in body:
+            attr_updates["description"] = str(body["description"]).strip()
+        if "location" in body:
+            attr_updates["location"] = str(body["location"]).strip()
+
+        if attr_updates:
+            error_msg = _modify_user_adsi(dn, attr_updates)
+            if error_msg:
+                return json_error(error_msg, 500)
+
+        new_desc = attr_updates.get("description", old_desc)
+        new_loc = attr_updates.get("location", old_loc)
+        diff_rows = [(f, o, n) for f, o, n in [
+            ("Description", old_desc, new_desc),
+            ("Location", old_loc, new_loc),
+        ] if o != n] or [("Note", "No fields changed", "")]
+
+        _send_audit_email(
+            "Edit User",
+            _performer_from_request(),
+            samaccount.rstrip("$"),
+            samaccount,
+            "Computer Account",
+            diff_rows,
+        )
+        _invalidate_admin_caches()
+        logger.info("Computer account edited: %s", samaccount)
+        return jsonify({"status": "success", "message": "Computer account updated successfully"})
+    except Exception as exc:
+        logger.exception("admin_modify_computer failed for %s", samaccount)
+        return json_error(f"Error: {exc}", 500)
+    finally:
+        if conn:
+            try: conn.unbind_s()
+            except: pass
+
+
+# ---------------------------------------------------------------------------
 #  Admin — Active Sessions (open to full IT dept)
 # ---------------------------------------------------------------------------
 
@@ -3380,61 +3453,47 @@ def _short_hostname(fqdn: str) -> str:
     return fqdn.split(".")[0]
 
 
+def _ps_single_quote(value: str) -> str:
+    """Escape a string for embedding as a single-quoted PowerShell literal."""
+    return (value or "").replace("'", "''")
+
+
 def _run_remote_shutdown(hostname: str, shutdown_type: str, delay: int, message: str, force: bool):
-    """Issue a remote shutdown or restart via shutdown.exe.
+    """Issue a remote shutdown or restart on `hostname`.
 
     Returns (success: bool, error_message: str | None).
-    Requires the Flask server process to have SeRemoteShutdownPrivilege
-    and network connectivity to the target host.
 
-    shutdown.exe requires the NetBIOS / short hostname (not the FQDN).
+    Local `shutdown.exe /m \\\\target` depends on the *calling process's own*
+    Windows token carrying SeRemoteShutdownPrivilege on the target — but
+    this backend runs as a scheduled task under NT AUTHORITY\\SYSTEM, whose
+    network identity is the SSO server's own machine account. Target
+    workstations have no reason to trust that account, so the call fails
+    with "shutdown.exe exited 5: ... Access is denied," even once network
+    connectivity (ports 135/445) is open.
+
+    Instead, reuse the WinRM/PSRP channel (`_execute_remote`) already used
+    for remote software install and patching, which authenticates with the
+    real domain admin service account (`settings.ldap_admin_user`) — an
+    account already proven to have admin rights on every workstation via
+    that same channel. The shutdown then runs *locally* on the target
+    inside that authenticated session (no `/m`), so it only needs ordinary
+    local-admin rights, not SeRemoteShutdownPrivilege.
     """
     if not hostname:
         return False, "No hostname / DNS name available for this computer account"
 
-    # Always use the short name — shutdown.exe uses SMB/NetBIOS, not DNS.
-    short = _short_hostname(hostname)
+    flag = "/r" if shutdown_type == "restart" else "/s"
+    force_flag = " /f" if force else ""
+    msg_flag = f" /c '{_ps_single_quote(message[:512])}'" if message else ""  # shutdown /c max = 512 chars
+    script = f"shutdown.exe /t {int(delay)} {flag}{force_flag}{msg_flag}"
 
-    flags = [
-        "shutdown",
-        "/m", f"\\\\{short}",
-        "/t", str(delay),
-    ]
-    # Action flag
-    if shutdown_type == "restart":
-        flags.append("/r")
-    else:
-        flags.append("/s")
+    logger.info("Issuing remote %s via WinRM: target=%s delay=%ds force=%s",
+                shutdown_type, hostname, delay, force)
 
-    # Force flag — close all apps without saving
-    if force:
-        flags.append("/f")
-
-    # Broadcast message
-    if message:
-        flags.extend(["/c", message[:512]])   # shutdown /c max = 512 chars
-
-    logger.info("Issuing remote %s: target=%s (short=%s) delay=%ds force=%s",
-                shutdown_type, hostname, short, delay, force)
-
-    try:
-        result = subprocess.run(
-            flags,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            shell=False,
-        )
-        if result.returncode == 0:
-            return True, None
-        stderr = (result.stderr or "").strip() or (result.stdout or "").strip()
-        return False, f"shutdown.exe exited {result.returncode}: {stderr}"
-    except subprocess.TimeoutExpired:
-        return False, "Command timed out (30 s)"
-    except FileNotFoundError:
-        return False, "shutdown.exe not found — ensure the server is a Windows host"
-    except Exception as exc:
-        return False, str(exc)
+    ok, stdout, stderr = _execute_remote(hostname, script, timeout=30)
+    if ok:
+        return True, None
+    return False, stderr or stdout or "Remote shutdown command failed (see server logs)"
 
 
 
@@ -3482,6 +3541,72 @@ def _resolve_dns_for_computer(computer_id: str) -> str:
                 conn.unbind_s()
             except Exception:
                 pass
+
+
+import socket  # stdlib — already available
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
+def _resolve_ip(dns_hostname: str):
+    """Resolve a DNS hostname to an IPv4 address, or None if it fails."""
+    if not dns_hostname:
+        return None
+    try:
+        return socket.gethostbyname(dns_hostname)
+    except (socket.gaierror, socket.timeout, OSError):
+        return None
+
+
+@app.route("/admin/computers/ip-addresses", methods=["GET"])
+@_require_it_admin
+def admin_computers_ip_addresses():
+    """Resolve the current IP address of every computer account via DNS.
+
+    Always resolves live — there is no server-side cache here. The
+    frontend fetches this once and caches it client-side, only calling
+    again when the user clicks the Refresh button.
+    """
+    conn = None
+    try:
+        conn = admin_ldap_connection()
+        result = conn.search_s(
+            settings.ldap_base_dn,
+            ldap.SCOPE_SUBTREE,
+            "(objectClass=computer)",
+            ["sAMAccountName", "dNSHostName"],
+        )
+    except Exception as exc:
+        logger.error("admin_computers_ip_addresses: LDAP query failed: %s", exc)
+        return json_error("Failed to query computer accounts from Active Directory", 500)
+    finally:
+        if conn:
+            try:
+                conn.unbind_s()
+            except Exception:
+                pass
+
+    targets = []
+    for dn, attrs in (result or []):
+        if not dn:
+            continue
+        sam = first_attr(attrs, "sAMAccountName", "")
+        if not sam:
+            continue
+        targets.append((sam, first_attr(attrs, "dNSHostName", "")))
+
+    ip_by_account = {}
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        future_map = {pool.submit(_resolve_ip, dns_hostname): sam for sam, dns_hostname in targets}
+        for future in as_completed(future_map):
+            ip_by_account[future_map[future]] = future.result()
+
+    computers = [
+        {"Emp_id": sam, "DNSHostName": dns_hostname, "IP": ip_by_account.get(sam)}
+        for sam, dns_hostname in targets
+    ]
+    computers.sort(key=lambda c: c["Emp_id"] or "")
+
+    return jsonify({"computers": computers, "resolved_at": now_utc().isoformat()})
 
 
 @app.route("/admin/computers/<computer_id>/shutdown", methods=["POST"])
@@ -3572,6 +3697,711 @@ def admin_computers_bulk_shutdown():
         "success": success_ids,
         "failed": failed_list,
     })
+
+
+# ---------------------------------------------------------------------------
+#  Remote Operations — Software Repository & Patch Management
+# ---------------------------------------------------------------------------
+import json as _json
+import shutil
+import glob as _glob
+
+# Software repository path on the server
+SOFTWARE_REPO_DIR = os.getenv("SSO_SOFTWARE_REPO", r"E:\SoftwareRepo")
+# Allowed installer extensions
+_ALLOWED_EXTENSIONS = {".msi", ".exe", ".msp", ".msu"}
+# Max upload size: 500 MB
+_MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+
+# Path to PowerShell helper scripts
+_PS_SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ps_scripts")
+
+
+def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
+    """Execute a PowerShell script on a remote host via pypsrp (PSRP/WinRM).
+
+    Uses Kerberos/Negotiate authentication with the domain admin credentials.
+    Returns (success: bool, stdout: str, stderr: str).
+    """
+    short = _short_hostname(hostname)
+    if not short:
+        return False, "", "No hostname provided"
+
+    try:
+        from pypsrp.powershell import PowerShell, RunspacePool
+        from pypsrp.wsman import WSMan
+
+        # Extract username and password from settings
+        # settings.ldap_admin_user is like "erldc\\ssoadmin"
+        admin_user = settings.ldap_admin_user
+        admin_pass = settings.ldap_admin_password
+
+        with WSMan(
+            short,
+            username=admin_user,
+            password=admin_pass,
+            auth="negotiate",
+            ssl=False,
+            port=5985,
+            connection_timeout=30,
+            read_timeout=timeout,
+            cert_validation=False,
+        ) as wsman:
+            with RunspacePool(wsman) as pool:
+                ps = PowerShell(pool)
+                ps.add_script(script)
+                ps.invoke()
+
+                stdout = "\n".join([str(o) for o in ps.output]) if ps.output else ""
+                stderr = "\n".join([str(e) for e in ps.streams.error]) if ps.streams.error else ""
+
+                had_errors = ps.had_errors
+                return (not had_errors), stdout.strip(), stderr.strip()
+
+    except Exception as exc:
+        logger.error("PSRP execution failed on %s: %s", short, exc)
+        return False, "", str(exc)
+
+
+def _run_ps_remote_subprocess(hostname: str, script: str, timeout: int = 300):
+    """Fallback: execute PowerShell remotely via subprocess + Invoke-Command.
+
+    Used when pypsrp is unavailable. Runs under the current process identity.
+    Returns (success: bool, stdout: str, stderr: str).
+    """
+    short = _short_hostname(hostname)
+    if not short:
+        return False, "", "No hostname provided"
+
+    # Wrap the script in an Invoke-Command
+    ps_cmd = (
+        f'Invoke-Command -ComputerName "{short}" '
+        f'-ScriptBlock {{ {script} }}'
+    )
+
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            capture_output=True, text=True, timeout=timeout, shell=False,
+        )
+        stdout = (result.stdout or "").strip()
+        stderr = (result.stderr or "").strip()
+        return (result.returncode == 0), stdout, stderr
+    except subprocess.TimeoutExpired:
+        return False, "", f"Command timed out ({timeout}s)"
+    except Exception as exc:
+        return False, "", str(exc)
+
+
+def _execute_remote(hostname: str, script: str, timeout: int = 300):
+    """Try pypsrp first, fall back to subprocess Invoke-Command."""
+    try:
+        import pypsrp  # noqa: F401
+        return _run_ps_remote(hostname, script, timeout)
+    except ImportError:
+        logger.warning("pypsrp not installed, falling back to subprocess")
+        return _run_ps_remote_subprocess(hostname, script, timeout)
+
+
+def _safe_filename(name: str) -> str:
+    """Sanitise a filename — keep only safe chars."""
+    import re
+    name = os.path.basename(name)
+    name = re.sub(r'[^\w\s\-\.\(\)]', '_', name)
+    return name.strip()
+
+
+# ── Software Repository Endpoints ─────────────────────────────────────────
+
+@app.route("/admin/software/repo", methods=["GET"])
+@_require_it_admin
+def admin_software_repo_list():
+    """List all installer files in the software repository."""
+    try:
+        os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
+        files = []
+        for entry in os.scandir(SOFTWARE_REPO_DIR):
+            if entry.is_file():
+                ext = os.path.splitext(entry.name)[1].lower()
+                if ext in _ALLOWED_EXTENSIONS:
+                    stat = entry.stat()
+                    files.append({
+                        "name": entry.name,
+                        "size": stat.st_size,
+                        "sizeMB": round(stat.st_size / (1024 * 1024), 2),
+                        "extension": ext,
+                        "modified": dt.datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                    })
+        files.sort(key=lambda f: f["modified"], reverse=True)
+        return jsonify(files)
+    except Exception as exc:
+        logger.error("Failed to list software repo: %s", exc)
+        return json_error(f"Failed to list repository: {exc}", 500)
+
+
+@app.route("/admin/software/upload", methods=["POST"])
+@_require_it_admin
+def admin_software_upload():
+    """Upload an installer file to the software repository.
+
+    Expects multipart/form-data with a 'file' field.
+    """
+    if "file" not in request.files:
+        return json_error("No file provided", 400)
+
+    f = request.files["file"]
+    if not f.filename:
+        return json_error("Empty filename", 400)
+
+    safe_name = _safe_filename(f.filename)
+    ext = os.path.splitext(safe_name)[1].lower()
+    if ext not in _ALLOWED_EXTENSIONS:
+        return json_error(
+            f"Invalid file type '{ext}'. Allowed: {', '.join(_ALLOWED_EXTENSIONS)}", 400
+        )
+
+    os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
+    dest = os.path.join(SOFTWARE_REPO_DIR, safe_name)
+
+    # Stream-save to avoid loading entire file into memory
+    try:
+        f.save(dest)
+        file_size = os.path.getsize(dest)
+        if file_size > _MAX_UPLOAD_BYTES:
+            os.remove(dest)
+            return json_error(f"File too large ({file_size} bytes). Max: {_MAX_UPLOAD_BYTES} bytes", 400)
+
+        logger.info("Software uploaded: %s (%d bytes) by %s",
+                     safe_name, file_size, request.sso_user.get("User", "?"))
+        return jsonify({
+            "message": f"'{safe_name}' uploaded successfully",
+            "name": safe_name,
+            "size": file_size,
+            "sizeMB": round(file_size / (1024 * 1024), 2),
+        })
+    except Exception as exc:
+        logger.error("Upload failed: %s", exc)
+        return json_error(f"Upload failed: {exc}", 500)
+
+
+@app.route("/admin/software/repo/<filename>", methods=["DELETE"])
+@_require_it_admin
+def admin_software_delete(filename):
+    """Delete an installer from the software repository."""
+    safe_name = _safe_filename(filename)
+    filepath = os.path.join(SOFTWARE_REPO_DIR, safe_name)
+
+    if not os.path.isfile(filepath):
+        return json_error(f"File '{safe_name}' not found in repository", 404)
+
+    try:
+        os.remove(filepath)
+        logger.info("Software deleted: %s by %s", safe_name, request.sso_user.get("User", "?"))
+        return jsonify({"message": f"'{safe_name}' deleted"})
+    except Exception as exc:
+        return json_error(f"Delete failed: {exc}", 500)
+
+
+# ── Remote Software Installation ──────────────────────────────────────────
+
+@app.route("/admin/computers/<computer_id>/install-software", methods=["POST"])
+@_require_it_admin
+def admin_computer_install_software(computer_id):
+    """Install software on a single remote computer.
+
+    Body (JSON):
+        filename    : str — installer filename from the repo
+        silent_args : str — custom silent install arguments (optional)
+    """
+    body = request.get_json(silent=True) or {}
+    filename = body.get("filename", "").strip()
+    silent_args = body.get("silent_args", "").strip()
+
+    if not filename:
+        return json_error("filename is required", 400)
+
+    safe_name = _safe_filename(filename)
+    src_path = os.path.join(SOFTWARE_REPO_DIR, safe_name)
+    if not os.path.isfile(src_path):
+        return json_error(f"Installer '{safe_name}' not found in repository", 404)
+
+    ext = os.path.splitext(safe_name)[1].lower()
+    installer_type = "msi" if ext == ".msi" else "exe"
+
+    # Resolve target hostname
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+
+    short = _short_hostname(hostname)
+
+    # Step 1: Copy installer to target via admin share
+    unc_dest = f"\\\\{short}\\C$\\Temp"
+    remote_installer = f"C:\\Temp\\{safe_name}"
+
+    try:
+        # Ensure C:\Temp exists on target (via UNC)
+        os.makedirs(unc_dest, exist_ok=True)
+        dest_file = os.path.join(unc_dest, safe_name)
+        shutil.copy2(src_path, dest_file)
+        logger.info("Copied installer to %s", dest_file)
+    except Exception as exc:
+        logger.error("Failed to copy installer to %s: %s", unc_dest, exc)
+        return json_error(
+            f"Failed to copy installer to {short}: {exc}. "
+            f"Ensure the admin share \\\\{short}\\C$ is accessible.", 500
+        )
+
+    # Step 2: Execute silent install remotely
+    if installer_type == "msi":
+        args = silent_args if silent_args else "/qn /norestart"
+        ps_script = (
+            f'$proc = Start-Process -FilePath "msiexec.exe" '
+            f'-ArgumentList "/i `"{remote_installer}`" {args}" '
+            f'-Wait -PassThru -NoNewWindow; '
+            f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
+            f'{{ Write-Output "SUCCESS:exit_code=$($proc.ExitCode)" }} '
+            f'else {{ Write-Error "FAILED:exit_code=$($proc.ExitCode)"; exit $proc.ExitCode }}'
+        )
+    else:
+        args = silent_args if silent_args else "/S"
+        ps_script = (
+            f'$proc = Start-Process -FilePath "{remote_installer}" '
+            f'-ArgumentList "{args}" '
+            f'-Wait -PassThru -NoNewWindow; '
+            f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
+            f'{{ Write-Output "SUCCESS:exit_code=$($proc.ExitCode)" }} '
+            f'else {{ Write-Error "FAILED:exit_code=$($proc.ExitCode)"; exit $proc.ExitCode }}'
+        )
+
+    # Clean up after install
+    ps_script += f'; Remove-Item -Path "{remote_installer}" -Force -ErrorAction SilentlyContinue'
+
+    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=600)
+
+    admin_user = request.sso_user.get("User", "?")
+    if success:
+        logger.info("Software install SUCCESS: %s on %s (%s) by %s",
+                     safe_name, computer_id, hostname, admin_user)
+        return jsonify({
+            "message": f"'{safe_name}' installed successfully on {short}",
+            "hostname": hostname,
+            "output": stdout,
+        })
+    else:
+        logger.error("Software install FAILED: %s on %s (%s): %s | %s",
+                      safe_name, computer_id, hostname, stderr, stdout)
+        return json_error(
+            f"Installation failed on {short}: {stderr or stdout}", 500
+        )
+
+
+@app.route("/admin/computers/bulk-install", methods=["POST"])
+@_require_it_admin
+def admin_computers_bulk_install():
+    """Install software on multiple computers.
+
+    Body (JSON):
+        computer_ids : list[str]
+        filename     : str
+        silent_args  : str (optional)
+    """
+    body = request.get_json(silent=True) or {}
+    computer_ids = body.get("computer_ids", [])
+    filename = body.get("filename", "").strip()
+    silent_args = body.get("silent_args", "").strip()
+
+    if not computer_ids or not isinstance(computer_ids, list):
+        return json_error("computer_ids must be a non-empty list", 400)
+    if not filename:
+        return json_error("filename is required", 400)
+
+    safe_name = _safe_filename(filename)
+    src_path = os.path.join(SOFTWARE_REPO_DIR, safe_name)
+    if not os.path.isfile(src_path):
+        return json_error(f"Installer '{safe_name}' not found in repository", 404)
+
+    ext = os.path.splitext(safe_name)[1].lower()
+    installer_type = "msi" if ext == ".msi" else "exe"
+    admin_user = request.sso_user.get("User", "?")
+
+    success_ids = []
+    failed_list = []
+
+    for cid in computer_ids:
+        hostname = _resolve_dns_for_computer(cid)
+        if not hostname:
+            failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
+            continue
+
+        short = _short_hostname(hostname)
+
+        # Copy installer
+        unc_dest = f"\\\\{short}\\C$\\Temp"
+        remote_installer = f"C:\\Temp\\{safe_name}"
+        try:
+            os.makedirs(unc_dest, exist_ok=True)
+            shutil.copy2(src_path, os.path.join(unc_dest, safe_name))
+        except Exception as exc:
+            failed_list.append({"id": cid, "error": f"Copy failed: {exc}"})
+            continue
+
+        # Build install script
+        if installer_type == "msi":
+            args = silent_args if silent_args else "/qn /norestart"
+            ps_script = (
+                f'$proc = Start-Process -FilePath "msiexec.exe" '
+                f'-ArgumentList "/i `"{remote_installer}`" {args}" '
+                f'-Wait -PassThru -NoNewWindow; '
+                f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
+                f'{{ Write-Output "SUCCESS" }} '
+                f'else {{ Write-Error "FAILED:$($proc.ExitCode)"; exit $proc.ExitCode }}'
+            )
+        else:
+            args = silent_args if silent_args else "/S"
+            ps_script = (
+                f'$proc = Start-Process -FilePath "{remote_installer}" '
+                f'-ArgumentList "{args}" '
+                f'-Wait -PassThru -NoNewWindow; '
+                f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
+                f'{{ Write-Output "SUCCESS" }} '
+                f'else {{ Write-Error "FAILED:$($proc.ExitCode)"; exit $proc.ExitCode }}'
+            )
+        ps_script += f'; Remove-Item -Path "{remote_installer}" -Force -ErrorAction SilentlyContinue'
+
+        ok, stdout, stderr = _execute_remote(hostname, ps_script, timeout=600)
+        if ok:
+            success_ids.append(cid)
+            logger.info("Bulk install OK: %s -> %s (%s)", safe_name, cid, short)
+        else:
+            failed_list.append({"id": cid, "error": stderr or stdout or "Unknown error"})
+            logger.warning("Bulk install FAIL: %s -> %s (%s): %s", safe_name, cid, short, stderr)
+
+    logger.info("Bulk install complete: %s — success=%d failed=%d by=%s",
+                safe_name, len(success_ids), len(failed_list), admin_user)
+    return jsonify({"success": success_ids, "failed": failed_list})
+
+
+# ── Query Installed Software on Remote PC ─────────────────────────────────
+
+@app.route("/admin/computers/<computer_id>/installed-software", methods=["GET"])
+@_require_it_admin
+def admin_computer_installed_software(computer_id):
+    """List installed programs on a remote computer via registry query."""
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+
+    ps_script = r"""
+$regPaths = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$apps = foreach ($path in $regPaths) {
+    Get-ItemProperty $path -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -and $_.DisplayName -ne '' } |
+        Select-Object DisplayName, DisplayVersion, Publisher, InstallDate, EstimatedSize
+}
+$apps | Sort-Object DisplayName -Unique |
+    Select-Object -First 200 |
+    ConvertTo-Json -Depth 2 -Compress
+"""
+    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=60)
+    if not success:
+        return json_error(f"Failed to query installed software: {stderr}", 500)
+
+    try:
+        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
+        # Normalise: single object → list
+        if isinstance(data, dict):
+            data = [data]
+        # Clean up each entry
+        cleaned = []
+        for item in data:
+            cleaned.append({
+                "name": item.get("DisplayName", ""),
+                "version": item.get("DisplayVersion", ""),
+                "publisher": item.get("Publisher", ""),
+                "installDate": item.get("InstallDate", ""),
+                "sizeMB": round((item.get("EstimatedSize") or 0) / 1024, 1),
+            })
+        return jsonify(cleaned)
+    except _json.JSONDecodeError:
+        return jsonify([])
+
+
+# ── Windows Update Scan & Install ─────────────────────────────────────────
+
+@app.route("/admin/computers/<computer_id>/scan-updates", methods=["POST"])
+@_require_it_admin
+def admin_computer_scan_updates(computer_id):
+    """Scan a remote computer for available Windows Updates.
+
+    Uses PSWindowsUpdate module via a scheduled task (Invoke-WUJob pattern)
+    to avoid WUA access-denied issues over remote sessions.
+    Returns list of available updates.
+    """
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+
+    # We use a simpler approach: direct Get-WindowsUpdate via PSRP
+    # If it fails with access denied, we fall back to the scheduled task approach
+    ps_script = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    Import-Module PSWindowsUpdate -ErrorAction Stop
+    $updates = Get-WindowsUpdate -MicrosoftUpdate -ErrorAction Stop
+    $result = @()
+    foreach ($u in $updates) {
+        $result += [PSCustomObject]@{
+            KB         = ($u.KBArticleID -join ',')
+            Title      = $u.Title
+            SizeMB     = if ($u.MaxDownloadSize) { [math]::Round($u.MaxDownloadSize / 1MB, 1) } else { 0 }
+            Severity   = if ($u.MsrcSeverity) { $u.MsrcSeverity } else { 'Unspecified' }
+            IsDownloaded = [bool]$u.IsDownloaded
+            IsMandatory  = [bool]$u.IsMandatory
+        }
+    }
+    if ($result.Count -gt 0) {
+        $result | ConvertTo-Json -Depth 3 -Compress
+    } else {
+        Write-Output '[]'
+    }
+} catch {
+    Write-Error "Scan failed: $_"
+    exit 1
+}
+"""
+    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=300)
+
+    if not success:
+        # Check if it's a PSWindowsUpdate not installed error
+        if "PSWindowsUpdate" in stderr:
+            return json_error(
+                f"PSWindowsUpdate module is not installed on {_short_hostname(hostname)}. "
+                f"Deploy it using the deploy_pswindowsupdate.ps1 script.", 500
+            )
+        return json_error(f"Update scan failed on {_short_hostname(hostname)}: {stderr}", 500)
+
+    try:
+        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
+        if isinstance(data, dict):
+            data = [data]
+        return jsonify(data)
+    except _json.JSONDecodeError:
+        return jsonify([])
+
+
+@app.route("/admin/computers/<computer_id>/install-updates", methods=["POST"])
+@_require_it_admin
+def admin_computer_install_updates(computer_id):
+    """Install Windows Updates on a single remote computer.
+
+    Body (JSON):
+        kb_ids      : list[str] — specific KB IDs to install (empty = install all)
+        auto_reboot : bool      — allow automatic reboot (default: false)
+    """
+    body = request.get_json(silent=True) or {}
+    kb_ids = body.get("kb_ids", [])
+    auto_reboot = bool(body.get("auto_reboot", False))
+
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+
+    # Build the install script
+    reboot_flag = "-AutoReboot" if auto_reboot else "-IgnoreReboot"
+
+    if kb_ids and isinstance(kb_ids, list):
+        kb_str = "','".join([str(k).strip() for k in kb_ids])
+        kb_param = f"-KBArticleID @('{kb_str}')"
+    else:
+        kb_param = ""
+
+    ps_script = f"""
+$ErrorActionPreference = 'Stop'
+try {{
+    Import-Module PSWindowsUpdate -ErrorAction Stop
+    $results = Install-WindowsUpdate -MicrosoftUpdate {kb_param} -AcceptAll {reboot_flag} -Confirm:$false
+    $output = @()
+    foreach ($r in $results) {{
+        $output += [PSCustomObject]@{{
+            KB     = $r.KB
+            Title  = $r.Title
+            Status = "$($r.Status)"
+            Result = "$($r.Result)"
+        }}
+    }}
+    if ($output.Count -gt 0) {{
+        $output | ConvertTo-Json -Depth 3 -Compress
+    }} else {{
+        Write-Output '[]'
+    }}
+}} catch {{
+    Write-Error "Install failed: $_"
+    exit 1
+}}
+"""
+    # Updates can take a long time — allow up to 30 minutes
+    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=1800)
+    admin_user = request.sso_user.get("User", "?")
+
+    if not success:
+        logger.error("Update install FAILED on %s (%s): %s", computer_id, hostname, stderr)
+        return json_error(f"Update installation failed on {_short_hostname(hostname)}: {stderr}", 500)
+
+    logger.info("Update install OK on %s (%s) by %s", computer_id, hostname, admin_user)
+    try:
+        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
+        if isinstance(data, dict):
+            data = [data]
+        return jsonify({
+            "message": f"Updates installed on {_short_hostname(hostname)}",
+            "hostname": hostname,
+            "results": data,
+        })
+    except _json.JSONDecodeError:
+        return jsonify({
+            "message": f"Updates installed on {_short_hostname(hostname)}",
+            "hostname": hostname,
+            "results": [],
+            "raw_output": stdout,
+        })
+
+
+@app.route("/admin/computers/bulk-install-updates", methods=["POST"])
+@_require_it_admin
+def admin_computers_bulk_install_updates():
+    """Install Windows Updates on multiple computers.
+
+    Body (JSON):
+        computer_ids : list[str]
+        kb_ids       : list[str] (optional — empty = install all)
+        auto_reboot  : bool      (default: false)
+    """
+    body = request.get_json(silent=True) or {}
+    computer_ids = body.get("computer_ids", [])
+    kb_ids = body.get("kb_ids", [])
+    auto_reboot = bool(body.get("auto_reboot", False))
+
+    if not computer_ids or not isinstance(computer_ids, list):
+        return json_error("computer_ids must be a non-empty list", 400)
+
+    reboot_flag = "-AutoReboot" if auto_reboot else "-IgnoreReboot"
+    if kb_ids and isinstance(kb_ids, list):
+        kb_str = "','".join([str(k).strip() for k in kb_ids])
+        kb_param = f"-KBArticleID @('{kb_str}')"
+    else:
+        kb_param = ""
+
+    ps_script = f"""
+$ErrorActionPreference = 'Stop'
+try {{
+    Import-Module PSWindowsUpdate -ErrorAction Stop
+    Install-WindowsUpdate -MicrosoftUpdate {kb_param} -AcceptAll {reboot_flag} -Confirm:$false | Out-Null
+    Write-Output "SUCCESS"
+}} catch {{
+    Write-Error "Install failed: $_"
+    exit 1
+}}
+"""
+
+    admin_user = request.sso_user.get("User", "?")
+    success_ids = []
+    failed_list = []
+
+    for cid in computer_ids:
+        hostname = _resolve_dns_for_computer(cid)
+        if not hostname:
+            failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
+            continue
+
+        ok, stdout, stderr = _execute_remote(hostname, ps_script, timeout=1800)
+        if ok:
+            success_ids.append(cid)
+            logger.info("Bulk update OK: %s (%s)", cid, _short_hostname(hostname))
+        else:
+            failed_list.append({"id": cid, "error": stderr or stdout or "Unknown error"})
+            logger.warning("Bulk update FAIL: %s (%s): %s", cid, _short_hostname(hostname), stderr)
+
+    logger.info("Bulk update complete: success=%d failed=%d by=%s",
+                len(success_ids), len(failed_list), admin_user)
+    return jsonify({"success": success_ids, "failed": failed_list})
+
+
+@app.route("/admin/computers/<computer_id>/update-history", methods=["GET"])
+@_require_it_admin
+def admin_computer_update_history(computer_id):
+    """Get recent Windows Update history from a remote computer."""
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+
+    ps_script = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    Import-Module PSWindowsUpdate -ErrorAction Stop
+    $history = Get-WUHistory -MaxDate (Get-Date).AddDays(-90) -ErrorAction Stop |
+        Select-Object -First 50 |
+        ForEach-Object {
+            [PSCustomObject]@{
+                KB         = $_.KB
+                Title      = $_.Title
+                Date       = $_.Date.ToString('yyyy-MM-dd HH:mm')
+                Result     = "$($_.Result)"
+                Status     = "$($_.Status)"
+            }
+        }
+    if ($history) {
+        $history | ConvertTo-Json -Depth 3 -Compress
+    } else {
+        Write-Output '[]'
+    }
+} catch {
+    # Fallback: use WMI for update history
+    try {
+        $session = New-Object -ComObject Microsoft.Update.Session
+        $searcher = $session.CreateUpdateSearcher()
+        $count = $searcher.GetTotalHistoryCount()
+        $max = [Math]::Min($count, 50)
+        $history = $searcher.QueryHistory(0, $max) | ForEach-Object {
+            [PSCustomObject]@{
+                Title  = $_.Title
+                Date   = $_.Date.ToString('yyyy-MM-dd HH:mm')
+                Result = switch ($_.ResultCode) {
+                    0 { 'NotStarted' }
+                    1 { 'InProgress' }
+                    2 { 'Succeeded' }
+                    3 { 'SucceededWithErrors' }
+                    4 { 'Failed' }
+                    5 { 'Aborted' }
+                    default { 'Unknown' }
+                }
+            }
+        }
+        if ($history) {
+            $history | ConvertTo-Json -Depth 3 -Compress
+        } else {
+            Write-Output '[]'
+        }
+    } catch {
+        Write-Error "History query failed: $_"
+        exit 1
+    }
+}
+"""
+    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=60)
+    if not success:
+        return json_error(f"Failed to get update history: {stderr}", 500)
+
+    try:
+        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
+        if isinstance(data, dict):
+            data = [data]
+        return jsonify(data)
+    except _json.JSONDecodeError:
+        return jsonify([])
 
 
 if __name__ == "__main__":

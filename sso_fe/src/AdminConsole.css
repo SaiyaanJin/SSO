@@ -2038,3 +2038,327 @@ html[data-theme="dark"] .shutdown-type-btn--active-restart {
 	border-color: rgba(249, 115, 22, 0.46) !important;
 	color: #f97316 !important;
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SOFTWARE REPOSITORY PANEL
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.software-repo-panel {
+	margin: 0 0 16px;
+	border-radius: 12px;
+	border: 1px solid rgba(2, 132, 199, 0.15);
+	background: rgba(255, 255, 255, 0.92);
+	backdrop-filter: blur(12px);
+	overflow: hidden;
+	box-shadow: 0 4px 24px rgba(2, 132, 199, 0.06);
+}
+
+html[data-theme="dark"] .software-repo-panel {
+	background: rgba(15, 23, 42, 0.72);
+	border-color: rgba(56, 189, 248, 0.12);
+}
+
+.software-repo-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 18px;
+	cursor: pointer;
+	transition: background 160ms ease;
+}
+
+.software-repo-header:hover {
+	background: rgba(2, 132, 199, 0.04);
+}
+
+html[data-theme="dark"] .software-repo-header:hover {
+	background: rgba(56, 189, 248, 0.06);
+}
+
+html[data-theme="dark"] .software-repo-header span {
+	color: #e2e8f0 !important;
+}
+
+.software-repo-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 10px;
+	border-radius: 20px;
+	background: rgba(2, 132, 199, 0.10);
+	color: #0284c7 !important;
+	font-size: 0.74rem;
+	font-weight: 700;
+}
+
+html[data-theme="dark"] .software-repo-badge {
+	background: rgba(56, 189, 248, 0.12);
+	color: #38bdf8 !important;
+}
+
+.software-repo-body {
+	padding: 0 18px 16px;
+	border-top: 1px solid rgba(2, 132, 199, 0.08);
+}
+
+.software-repo-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 0;
+}
+
+.software-upload-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 16px;
+	border-radius: 8px;
+	background: linear-gradient(135deg, #0284c7, #0369a1);
+	color: #fff;
+	font-size: 0.82rem;
+	font-weight: 700;
+	cursor: pointer;
+	border: 0;
+	transition: transform 150ms ease, background 150ms ease;
+	box-shadow: 0 4px 16px rgba(2, 132, 199, 0.22);
+}
+
+.software-upload-btn:hover {
+	transform: translateY(-1px);
+	background: linear-gradient(135deg, #0369a1, #075985);
+}
+
+.software-refresh-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 14px;
+	border-radius: 8px;
+	background: rgba(2, 132, 199, 0.08);
+	color: #0284c7;
+	font-size: 0.82rem;
+	font-weight: 700;
+	cursor: pointer;
+	border: 1px solid rgba(2, 132, 199, 0.18);
+	transition: all 150ms ease;
+}
+
+.software-refresh-btn:hover {
+	background: rgba(2, 132, 199, 0.14);
+	border-color: rgba(2, 132, 199, 0.3);
+}
+
+html[data-theme="dark"] .software-refresh-btn {
+	background: rgba(56, 189, 248, 0.08);
+	border-color: rgba(56, 189, 248, 0.18);
+	color: #38bdf8;
+}
+
+.software-repo-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 30px 0;
+}
+
+.software-repo-empty p {
+	color: #94a3b8;
+	font-size: 0.85rem;
+	margin: 0;
+}
+
+.software-repo-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+	gap: 10px;
+}
+
+.software-repo-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 14px;
+	border-radius: 10px;
+	background: rgba(248, 250, 252, 0.8);
+	border: 1px solid rgba(2, 132, 199, 0.10);
+	transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.software-repo-card:hover {
+	border-color: rgba(2, 132, 199, 0.28);
+	box-shadow: 0 4px 16px rgba(2, 132, 199, 0.08);
+}
+
+html[data-theme="dark"] .software-repo-card {
+	background: rgba(30, 41, 59, 0.6);
+	border-color: rgba(56, 189, 248, 0.10);
+}
+
+.software-repo-card__icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 38px;
+	height: 38px;
+	border-radius: 8px;
+	background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(14, 165, 233, 0.10));
+	color: #0284c7;
+	font-size: 1.1rem;
+	flex-shrink: 0;
+}
+
+html[data-theme="dark"] .software-repo-card__icon {
+	background: rgba(56, 189, 248, 0.12);
+	color: #38bdf8;
+}
+
+.software-repo-card__info {
+	flex: 1;
+	min-width: 0;
+}
+
+.software-repo-card__info strong {
+	display: block;
+	font-size: 0.82rem;
+	font-weight: 700;
+	color: #1e293b;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+html[data-theme="dark"] .software-repo-card__info strong {
+	color: #e2e8f0;
+}
+
+.software-repo-card__info span {
+	font-size: 0.73rem;
+	color: #64748b;
+}
+
+html[data-theme="dark"] .software-repo-card__info span {
+	color: #94a3b8;
+}
+
+.software-repo-card__delete {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
+	border: 0;
+	background: rgba(220, 38, 38, 0.06);
+	color: #dc2626;
+	font-size: 0.85rem;
+	cursor: pointer;
+	transition: all 150ms ease;
+	flex-shrink: 0;
+}
+
+.software-repo-card__delete:hover {
+	background: #dc2626;
+	color: #fff;
+}
+
+
+/* ── Bulk Install / Update Buttons ─────────────────────────────────── */
+
+.admin-bulk-btn--install {
+	background: rgba(2, 132, 199, 0.15);
+	border-color: rgba(2, 132, 199, 0.4);
+	color: #0ea5e9;
+}
+.admin-bulk-btn--install:hover { background: #0284c7; color: #fff; }
+
+.admin-bulk-btn--updates {
+	background: rgba(16, 185, 129, 0.15);
+	border-color: rgba(16, 185, 129, 0.4);
+	color: #34d399;
+}
+.admin-bulk-btn--updates:hover { background: #10b981; color: #fff; }
+
+
+/* ── Update Severity Badges ────────────────────────────────────────── */
+
+.update-severity {
+	display: inline-block;
+	padding: 3px 10px;
+	border-radius: 20px;
+	font-size: 0.72rem;
+	font-weight: 700;
+	text-transform: capitalize;
+}
+
+.update-severity--critical {
+	background: rgba(220, 38, 38, 0.12);
+	color: #dc2626;
+}
+
+.update-severity--important {
+	background: rgba(234, 88, 12, 0.12);
+	color: #ea580c;
+}
+
+.update-severity--moderate {
+	background: rgba(234, 179, 8, 0.12);
+	color: #ca8a04;
+}
+
+.update-severity--low,
+.update-severity--unspecified {
+	background: rgba(100, 116, 139, 0.10);
+	color: #64748b;
+}
+
+html[data-theme="dark"] .update-severity--critical  { background: rgba(239, 68, 68, 0.16);  color: #f87171; }
+html[data-theme="dark"] .update-severity--important { background: rgba(249, 115, 22, 0.16); color: #fb923c; }
+html[data-theme="dark"] .update-severity--moderate  { background: rgba(234, 179, 8, 0.16);  color: #fbbf24; }
+html[data-theme="dark"] .update-severity--low,
+html[data-theme="dark"] .update-severity--unspecified { background: rgba(148, 163, 184, 0.12); color: #94a3b8; }
+
+
+/* ── Update Result Badges ──────────────────────────────────────────── */
+
+.update-result {
+	display: inline-block;
+	padding: 3px 10px;
+	border-radius: 20px;
+	font-size: 0.72rem;
+	font-weight: 700;
+	text-transform: capitalize;
+}
+
+.update-result--succeeded {
+	background: rgba(22, 163, 74, 0.12);
+	color: #16a34a;
+}
+
+.update-result--failed {
+	background: rgba(220, 38, 38, 0.12);
+	color: #dc2626;
+}
+
+.update-result--inprogress {
+	background: rgba(2, 132, 199, 0.12);
+	color: #0284c7;
+}
+
+.update-result--aborted,
+.update-result--unknown,
+.update-result--notstarted {
+	background: rgba(100, 116, 139, 0.10);
+	color: #64748b;
+}
+
+.update-result--succeededwitherrors {
+	background: rgba(234, 179, 8, 0.12);
+	color: #ca8a04;
+}
+
+html[data-theme="dark"] .update-result--succeeded           { background: rgba(22, 163, 74, 0.16);  color: #4ade80; }
+html[data-theme="dark"] .update-result--failed              { background: rgba(220, 38, 38, 0.16);  color: #f87171; }
+html[data-theme="dark"] .update-result--inprogress          { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+html[data-theme="dark"] .update-result--succeededwitherrors  { background: rgba(234, 179, 8, 0.16); color: #fbbf24; }
