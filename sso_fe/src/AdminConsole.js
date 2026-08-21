@@ -96,6 +96,11 @@ export default function AdminConsole() {
 	const [computerMoveDialog,    setComputerMoveDialog]    = useState(false);
 	const [computerMoveOu,        setComputerMoveOu]        = useState("");
 
+	// Computer: edit (description / location)
+	const [computerEditDialog,    setComputerEditDialog]    = useState(false);
+	const [computerEditDesc,      setComputerEditDesc]      = useState("");
+	const [computerEditLocation,  setComputerEditLocation]  = useState("");
+
 	// Active sessions
 	const [sessions,              setSessions]              = useState([]);
 	const [sessionsLoading,       setSessionsLoading]       = useState(false);
@@ -113,6 +118,46 @@ export default function AdminConsole() {
 	const [shutdownResultDialog,  setShutdownResultDialog]  = useState(false);
 	const [shutdownResult,        setShutdownResult]        = useState(null);
 	const [selectedComputers,     setSelectedComputers]     = useState([]);
+
+	// Computer IP addresses — DNS-resolved on demand, cached until Refresh is clicked
+	const [computerIps,           setComputerIps]           = useState({}); // Emp_id -> ip | null
+	const [ipsLoading,            setIpsLoading]            = useState(false);
+	const [ipsResolvedAt,         setIpsResolvedAt]         = useState(null);
+
+	// Software Repository
+	const [softwareRepoFiles,     setSoftwareRepoFiles]     = useState([]);
+	const [softwareRepoLoading,   setSoftwareRepoLoading]   = useState(false);
+	const [softwareRepoOpen,      setSoftwareRepoOpen]      = useState(false);
+	const [uploadingFile,         setUploadingFile]         = useState(false);
+
+	// Install Software Dialog
+	const [installSoftwareDialog, setInstallSoftwareDialog] = useState(false);
+	const [installTarget,         setInstallTarget]         = useState(null);   // single computer or null for bulk
+	const [installFilename,       setInstallFilename]       = useState("");
+	const [installSilentArgs,     setInstallSilentArgs]     = useState("");
+	const [installBulkMode,       setInstallBulkMode]       = useState(false);
+	const [installResultDialog,   setInstallResultDialog]   = useState(false);
+	const [installResult,         setInstallResult]         = useState(null);
+
+	// Scan Updates Dialog
+	const [scanUpdatesDialog,     setScanUpdatesDialog]     = useState(false);
+	const [scanTarget,            setScanTarget]            = useState(null);
+	const [scanResults,           setScanResults]           = useState([]);
+	const [scanLoading,           setScanLoading]           = useState(false);
+	const [selectedKBs,           setSelectedKBs]           = useState([]);
+	const [installUpdatesLoading, setInstallUpdatesLoading] = useState(false);
+
+	// Installed Software Dialog
+	const [installedSwDialog,     setInstalledSwDialog]     = useState(false);
+	const [installedSwTarget,     setInstalledSwTarget]     = useState(null);
+	const [installedSwList,       setInstalledSwList]       = useState([]);
+	const [installedSwLoading,    setInstalledSwLoading]    = useState(false);
+
+	// Update History Dialog
+	const [updateHistoryDialog,   setUpdateHistoryDialog]   = useState(false);
+	const [updateHistoryTarget,   setUpdateHistoryTarget]   = useState(null);
+	const [updateHistoryList,     setUpdateHistoryList]     = useState([]);
+	const [updateHistoryLoading,  setUpdateHistoryLoading]  = useState(false);
 
 	const toastRef = useRef(null);
 
@@ -166,6 +211,28 @@ export default function AdminConsole() {
 
 	useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
+	// Resolve computer IP addresses once on load; afterwards only the Refresh button re-fetches.
+	const fetchComputerIps = useCallback(async () => {
+		setIpsLoading(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/computers/ip-addresses`, getHeaders());
+			const map = {};
+			(res.data.computers || []).forEach(c => { map[c.Emp_id] = c.IP; });
+			setComputerIps(map);
+			setIpsResolvedAt(new Date());
+		} catch (err) {
+			if (err.response?.status === 401 || err.response?.status === 403) {
+				navigate("/dashboard");
+			} else {
+				toast("error", "IP Refresh Failed", err.response?.data?.error || "Could not resolve computer IP addresses.");
+			}
+		} finally {
+			setIpsLoading(false);
+		}
+	}, [getHeaders, navigate, toast]);
+
+	useEffect(() => { fetchComputerIps(); }, [fetchComputerIps]);
+
 	// ── Filter ──────────────────────────────────────────────────────────
 	const onGlobalFilterChange = (e) => {
 		const value = e.target.value;
@@ -175,7 +242,9 @@ export default function AdminConsole() {
 
 	// Split raw users list into user accounts and computer accounts
 	const userAccounts     = users.filter(u => u.ObjectType !== "computer");
-	const computerAccounts = users.filter(u => u.ObjectType === "computer");
+	const computerAccounts = users
+		.filter(u => u.ObjectType === "computer")
+		.map(c => ({ ...c, IP: computerIps[c.Emp_id] }));
 
 	// Filtered user list based on quick-filter pill + dept dropdown
 	const filteredUsers = userAccounts.filter(u => {
@@ -207,6 +276,7 @@ export default function AdminConsole() {
 		setComputerDelDialog(false); setComputerDetailDialog(false);
 		setGroupDialog(false); setPwdExpiryDialog(false); setAcctExpiryDialog(false);
 		setComputerResetDialog(false); setComputerMoveDialog(false);
+		setComputerEditDialog(false); setComputerEditDesc(""); setComputerEditLocation("");
 		setKickDialog(false); setBulkResultDialog(false);
 		setShutdownDialog(false); setShutdownResultDialog(false);
 		setShutdownTarget(null); setShutdownConfirmText(""); setShutdownMessage("");
@@ -591,8 +661,199 @@ export default function AdminConsole() {
 		}
 	};
 
+	// ── New: computer edit (description / location) ────────────────────
+	const openEditComputer = (computer) => {
+		setSelectedUser(computer);
+		setComputerEditDesc(computer.Description || "");
+		setComputerEditLocation(computer.Location || "");
+		setComputerEditDialog(true);
+	};
+
+	const handleEditComputer = async () => {
+		if (!selectedUser) return;
+		setSubmitting(true);
+		try {
+			await axios.put(
+				`${API_BASE}/admin/computers/${selectedUser.Emp_id}`,
+				{ description: computerEditDesc, location: computerEditLocation },
+				getHeaders()
+			);
+			toast("success", "Computer Updated", `${selectedUser.Name?.replace(/\$$/, "")} details saved.`);
+			hideAll(); fetchUsers();
+		} catch (err) {
+			toast("error", "Update Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
 
 	// ── Remote Shutdown / Restart ─────────────────────────────────────
+	// ── Software Repository ──────────────────────────────────────────────
+	const fetchSoftwareRepo = useCallback(async () => {
+		setSoftwareRepoLoading(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/software/repo`, getHeaders());
+			setSoftwareRepoFiles(res.data || []);
+		} catch (err) {
+			toast("error", "Repo Error", err.response?.data?.error || err.message);
+		} finally {
+			setSoftwareRepoLoading(false);
+		}
+	}, [getHeaders, toast]);
+
+	const handleUploadInstaller = async (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		const ext = file.name.split(".").pop().toLowerCase();
+		if (!["msi", "exe", "msp", "msu"].includes(ext)) {
+			toast("warn", "Invalid File", "Only .msi, .exe, .msp, .msu files are allowed.");
+			return;
+		}
+		setUploadingFile(true);
+		try {
+			const formData = new FormData();
+			formData.append("file", file);
+			await axios.post(`${API_BASE}/admin/software/upload`, formData, {
+				headers: { Token: localStorage.getItem("token"), "Content-Type": "multipart/form-data" },
+			});
+			toast("success", "Uploaded", `${file.name} uploaded to repository.`);
+			fetchSoftwareRepo();
+		} catch (err) {
+			toast("error", "Upload Failed", err.response?.data?.error || err.message);
+		} finally {
+			setUploadingFile(false);
+			e.target.value = "";
+		}
+	};
+
+	const handleDeleteInstaller = async (filename) => {
+		if (!window.confirm(`Delete "${filename}" from the repository?`)) return;
+		try {
+			await axios.delete(`${API_BASE}/admin/software/repo/${encodeURIComponent(filename)}`, getHeaders());
+			toast("success", "Deleted", `${filename} removed from repository.`);
+			fetchSoftwareRepo();
+		} catch (err) {
+			toast("error", "Delete Failed", err.response?.data?.error || err.message);
+		}
+	};
+
+	// ── Install Software ────────────────────────────────────────────────
+	const openInstallSoftwareDialog = (computer = null, bulk = false) => {
+		setInstallTarget(computer);
+		setInstallBulkMode(bulk);
+		setInstallFilename("");
+		setInstallSilentArgs("");
+		if (softwareRepoFiles.length === 0) fetchSoftwareRepo();
+		setInstallSoftwareDialog(true);
+	};
+
+	const handleInstallSoftware = async () => {
+		if (!installFilename) { toast("warn", "Select Installer", "Please select an installer from the repo."); return; }
+		setSubmitting(true);
+		try {
+			if (installBulkMode) {
+				const computer_ids = selectedComputers.map(c => c.Emp_id);
+				const res = await axios.post(`${API_BASE}/admin/computers/bulk-install`,
+					{ computer_ids, filename: installFilename, silent_args: installSilentArgs }, getHeaders());
+				setInstallResult({ type: "bulk-install", ...res.data });
+				setInstallResultDialog(true);
+				toast("info", "Bulk Install Complete", `Success: ${res.data.success?.length || 0}, Failed: ${res.data.failed?.length || 0}`);
+			} else {
+				const res = await axios.post(`${API_BASE}/admin/computers/${installTarget.Emp_id}/install-software`,
+					{ filename: installFilename, silent_args: installSilentArgs }, getHeaders());
+				toast("success", "Install Success", res.data.message);
+			}
+			setInstallSoftwareDialog(false);
+		} catch (err) {
+			toast("error", "Install Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── Scan & Install Updates ──────────────────────────────────────────
+	const openScanUpdatesDialog = async (computer) => {
+		setScanTarget(computer);
+		setScanResults([]);
+		setSelectedKBs([]);
+		setScanLoading(true);
+		setScanUpdatesDialog(true);
+		try {
+			const res = await axios.post(`${API_BASE}/admin/computers/${computer.Emp_id}/scan-updates`, {}, getHeaders());
+			setScanResults(res.data || []);
+		} catch (err) {
+			toast("error", "Scan Failed", err.response?.data?.error || err.message);
+		} finally {
+			setScanLoading(false);
+		}
+	};
+
+	const handleInstallUpdates = async (autoReboot = false) => {
+		if (!scanTarget) return;
+		setInstallUpdatesLoading(true);
+		try {
+			const kb_ids = selectedKBs.length > 0 ? selectedKBs.map(u => u.KB) : [];
+			const res = await axios.post(`${API_BASE}/admin/computers/${scanTarget.Emp_id}/install-updates`,
+				{ kb_ids, auto_reboot: autoReboot }, getHeaders());
+			toast("success", "Updates Installed", res.data.message || "Updates installed successfully.");
+			setScanUpdatesDialog(false);
+		} catch (err) {
+			toast("error", "Install Failed", err.response?.data?.error || err.message);
+		} finally {
+			setInstallUpdatesLoading(false);
+		}
+	};
+
+	const handleBulkInstallUpdates = async () => {
+		if (selectedComputers.length === 0) return;
+		setSubmitting(true);
+		try {
+			const computer_ids = selectedComputers.map(c => c.Emp_id);
+			const res = await axios.post(`${API_BASE}/admin/computers/bulk-install-updates`,
+				{ computer_ids, auto_reboot: false }, getHeaders());
+			setInstallResult({ type: "bulk-updates", ...res.data });
+			setInstallResultDialog(true);
+			toast("info", "Bulk Update Complete", `Success: ${res.data.success?.length || 0}, Failed: ${res.data.failed?.length || 0}`);
+		} catch (err) {
+			toast("error", "Bulk Update Failed", err.response?.data?.error || err.message);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	// ── View Installed Software ─────────────────────────────────────────
+	const openInstalledSoftwareDialog = async (computer) => {
+		setInstalledSwTarget(computer);
+		setInstalledSwList([]);
+		setInstalledSwLoading(true);
+		setInstalledSwDialog(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/installed-software`, getHeaders());
+			setInstalledSwList(res.data || []);
+		} catch (err) {
+			toast("error", "Query Failed", err.response?.data?.error || err.message);
+		} finally {
+			setInstalledSwLoading(false);
+		}
+	};
+
+	// ── Update History ──────────────────────────────────────────────────
+	const openUpdateHistoryDialog = async (computer) => {
+		setUpdateHistoryTarget(computer);
+		setUpdateHistoryList([]);
+		setUpdateHistoryLoading(true);
+		setUpdateHistoryDialog(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/update-history`, getHeaders());
+			setUpdateHistoryList(res.data || []);
+		} catch (err) {
+			toast("error", "History Failed", err.response?.data?.error || err.message);
+		} finally {
+			setUpdateHistoryLoading(false);
+		}
+	};
+
 	const SHUTDOWN_DELAY_OPTIONS = [
 		{ label: "Immediate (0 s)",  value: 0 },
 		{ label: "30 seconds",       value: 30 },
@@ -719,6 +980,25 @@ export default function AdminConsole() {
 			{rowData.DNSHostName || <span style={{ opacity: 0.4 }}>—</span>}
 		</span>
 	);
+
+	const computerIpBody = (rowData) => {
+		const ip = rowData.IP;
+		if (!ip) {
+			return (
+				<span style={{ fontSize: "0.78rem", color: ip === null ? "#dc2626" : "#94a3b8" }}>
+					{ip === null ? "Unresolved" : "—"}
+				</span>
+			);
+		}
+		const cellId = `ip-${rowData.Emp_id}`;
+		const copied = copiedId === cellId;
+		return (
+			<span className="admin-copy-cell" onClick={() => copyToClipboard(ip, cellId)} title="Click to copy">
+				<code className="admin-empid" style={{ color: "#0369a1" }}>{ip}</code>
+				<i className={`pi ${copied ? "pi-check" : "pi-copy"} admin-copy-icon${copied ? " admin-copy-icon--ok" : ""}`} />
+			</span>
+		);
+	};
 
 	const empidBody = (rowData) => {
 		const id = rowData.Emp_id;
@@ -866,6 +1146,7 @@ export default function AdminConsole() {
 			const isActive = rowData.Status === "Active";
 			const items = [
 				{ label: "View Details",        icon: "pi pi-desktop",     command: () => openComputerDetail(rowData) },
+				{ label: "Edit Computer",       icon: "pi pi-pencil",      command: () => openEditComputer(rowData) },
 				{ separator: true },
 				{
 					label:     isActive ? "Disable Computer" : "Enable Computer",
@@ -878,6 +1159,12 @@ export default function AdminConsole() {
 				{ separator: true },
 				{ label: "Shutdown Computer",     icon: "pi pi-power-off", className: "action-menu-shutdown", command: () => openShutdownDialog(rowData, "shutdown") },
 				{ label: "Restart Computer",      icon: "pi pi-refresh",   className: "action-menu-restart",  command: () => openShutdownDialog(rowData, "restart") },
+				{ separator: true },
+				{ label: "Install Software",      icon: "pi pi-box",       className: "action-menu-enable",   command: () => openInstallSoftwareDialog(rowData) },
+				{ label: "View Installed Software", icon: "pi pi-list",    className: "action-menu-enable",   command: () => openInstalledSoftwareDialog(rowData) },
+				{ separator: true },
+				{ label: "Scan for Updates",       icon: "pi pi-search",    className: "action-menu-enable",   command: () => openScanUpdatesDialog(rowData) },
+				{ label: "Update History",         icon: "pi pi-history",   className: "action-menu-enable",   command: () => openUpdateHistoryDialog(rowData) },
 				{ separator: true },
 				{ label: "Delete Computer", icon: "pi pi-trash", className: "action-menu-delete", command: () => { setSelectedUser(rowData); setComputerDelDialog(true); } },
 			];
@@ -1122,6 +1409,20 @@ export default function AdminConsole() {
 					</span>
 				</div>
 
+				{/* ── IP refresh bar — Computers only ──────────────────── */}
+				{activeTab === "computers" && (
+					<div className="admin-ip-refresh-bar" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, margin: "0 0 12px" }}>
+						<span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+							{ipsResolvedAt
+								? `IP addresses last refreshed: ${ipsResolvedAt.toLocaleTimeString()}`
+								: (ipsLoading ? "Resolving IP addresses…" : "IP addresses not yet resolved")}
+						</span>
+						<button className="software-refresh-btn" onClick={fetchComputerIps} disabled={ipsLoading} title="Re-resolve DNS for every computer account">
+							<i className={`pi ${ipsLoading ? "pi-spin pi-spinner" : "pi-refresh"}`} /> {ipsLoading ? "Refreshing…" : "Refresh IPs"}
+						</button>
+					</div>
+				)}
+
 				{/* Single shared popup menu for all user action triggers */}
 				<Menu
 					model={menuItems}
@@ -1165,10 +1466,16 @@ export default function AdminConsole() {
 						</span>
 						<div className="admin-bulk-bar__actions">
 							<button className="admin-bulk-btn admin-bulk-btn--shutdown" onClick={() => handleBulkShutdown("shutdown")} disabled={submitting}>
-								<i className="pi pi-power-off" /> Shutdown All Selected
+								<i className="pi pi-power-off" /> Shutdown All
 							</button>
 							<button className="admin-bulk-btn admin-bulk-btn--restart" onClick={() => handleBulkShutdown("restart")} disabled={submitting}>
-								<i className="pi pi-refresh" /> Restart All Selected
+								<i className="pi pi-refresh" /> Restart All
+							</button>
+							<button className="admin-bulk-btn admin-bulk-btn--install" onClick={() => openInstallSoftwareDialog(null, true)} disabled={submitting}>
+								<i className="pi pi-box" /> Install Software
+							</button>
+							<button className="admin-bulk-btn admin-bulk-btn--updates" onClick={handleBulkInstallUpdates} disabled={submitting}>
+								<i className="pi pi-cloud-download" /> Install Updates
 							</button>
 						</div>
 						<button className="admin-bulk-bar__clear" onClick={() => setSelectedComputers([])} title="Clear selection"><i className="pi pi-times" /></button>
@@ -1210,13 +1517,65 @@ export default function AdminConsole() {
 					</DataTable>
 				)}
 
+				{/* ── SOFTWARE REPOSITORY PANEL ────────────────────────── */}
+				{activeTab === "computers" && (
+					<div className="software-repo-panel">
+						<div className="software-repo-header" onClick={() => { setSoftwareRepoOpen(!softwareRepoOpen); if (!softwareRepoOpen && softwareRepoFiles.length === 0) fetchSoftwareRepo(); }}>
+							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+								<i className="pi pi-server" style={{ fontSize: "1.1rem", color: "#0284c7" }} />
+								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "#1e293b" }}>Software Repository</span>
+								<span className="software-repo-badge">{softwareRepoFiles.length} installer{softwareRepoFiles.length !== 1 ? "s" : ""}</span>
+							</div>
+							<i className={`pi ${softwareRepoOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "#64748b" }} />
+						</div>
+						{softwareRepoOpen && (
+							<div className="software-repo-body">
+								<div className="software-repo-toolbar">
+									<label className="software-upload-btn">
+										<i className={`pi ${uploadingFile ? "pi-spin pi-spinner" : "pi-upload"}`} />
+										{uploadingFile ? "Uploading..." : "Upload Installer"}
+										<input type="file" accept=".msi,.exe,.msp,.msu" onChange={handleUploadInstaller} disabled={uploadingFile} style={{ display: "none" }} />
+									</label>
+									<button className="software-refresh-btn" onClick={fetchSoftwareRepo} disabled={softwareRepoLoading}>
+										<i className={`pi ${softwareRepoLoading ? "pi-spin pi-spinner" : "pi-refresh"}`} /> Refresh
+									</button>
+								</div>
+								{softwareRepoFiles.length === 0 && !softwareRepoLoading && (
+									<div className="software-repo-empty">
+										<i className="pi pi-inbox" style={{ fontSize: "2rem", color: "#94a3b8" }} />
+										<p>No installers in repository yet. Upload .msi or .exe files to get started.</p>
+									</div>
+								)}
+								{softwareRepoFiles.length > 0 && (
+									<div className="software-repo-grid">
+										{softwareRepoFiles.map(f => (
+											<div key={f.name} className="software-repo-card">
+												<div className="software-repo-card__icon">
+													<i className={`pi ${f.extension === ".msi" ? "pi-box" : "pi-file"}`} />
+												</div>
+												<div className="software-repo-card__info">
+													<strong title={f.name}>{f.name}</strong>
+													<span>{f.sizeMB} MB · {f.extension.toUpperCase()}</span>
+												</div>
+												<button className="software-repo-card__delete" onClick={() => handleDeleteInstaller(f.name)} title="Delete">
+													<i className="pi pi-trash" />
+												</button>
+											</div>
+										))}
+									</div>
+								)}
+							</div>
+						)}
+					</div>
+				)}
+
 				{/* ── COMPUTER ACCOUNTS TABLE ─────────────────────────── */}
 				{activeTab === "computers" && (
 					<DataTable
 						value={filteredComputers}
 						loading={loading}
 						filters={filters}
-						globalFilterFields={["Name", "Emp_id", "Department", "DNSHostName", "OS", "Status"]}
+						globalFilterFields={["Name", "Emp_id", "Department", "DNSHostName", "IP", "OS", "Status"]}
 						header={tableHeader}
 						emptyMessage={
 							<div className="admin-empty admin-empty--good">
@@ -1239,12 +1598,13 @@ export default function AdminConsole() {
 					>
 						<Column selectionMode="multiple" style={{ width: "3rem" }} />
 						<Column header="#"              body={rowNumBody}         style={{ width: "3.5rem", textAlign: "center" }} />
-						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "18%" }} />
-						<Column field="Emp_id"          header="Account Name"     body={empidBody}        sortable style={{ width: "12%" }} />
-						<Column field="Department"      header="OU / Department"  body={deptBody}         sortable style={{ width: "16%" }} />
-						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "20%" }} />
-						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "17%" }} />
-						<Column field="Status"          header="Status"          body={statusBody}       sortable align="center" style={{ width: "9%" }} />
+						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "16%" }} />
+						<Column field="Emp_id"          header="Account Name"     body={empidBody}        sortable style={{ width: "10%" }} />
+						<Column field="Department"      header="OU / Department"  body={deptBody}         sortable style={{ width: "14%" }} />
+						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "16%" }} />
+						<Column field="IP"              header="IP Address"       body={computerIpBody}    sortable style={{ width: "12%" }} />
+						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "14%" }} />
+						<Column field="Status"          header="Status"          body={statusBody}       sortable align="center" style={{ width: "8%" }} />
 						<Column header="Actions"        body={computerActionBody} align="center"          style={{ width: "130px", minWidth: "130px" }} />
 					</DataTable>
 				)}
@@ -1583,6 +1943,8 @@ export default function AdminConsole() {
 							["DNS Hostname",     computerDetailData.DNSHostName || "—",                 "pi-globe"],
 							["Operating System", computerDetailData.OS || "—",                          "pi-microsoft"],
 							["OS Version",       computerDetailData.OSVersion || "—",                   "pi-info-circle"],
+							["Description",      computerDetailData.Description || "—",                 "pi-align-left"],
+							["Location",         computerDetailData.Location || "—",                    "pi-map-marker"],
 							["Account Status",   computerDetailData.Status + (computerDetailData.Locked ? " (Locked)" : ""), "pi-shield"],
 						].map(([label, val, icon]) => (
 							<div key={label} className="admin-detail-row">
@@ -1594,6 +1956,7 @@ export default function AdminConsole() {
 				)}
 				<div className="admin-dialog-footer">
 					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} />
+					<Button label="Edit Computer" icon="pi pi-pencil" className="admin-save-btn" onClick={() => { hideAll(); openEditComputer(computerDetailData); }} />
 				</div>
 			</Dialog>
 
@@ -1860,6 +2223,45 @@ export default function AdminConsole() {
 				</div>
 			</Dialog>
 
+			{/* ── Edit Computer Dialog ──────────────────────────────── */}
+			<Dialog
+				visible={computerEditDialog}
+				style={{ width: "460px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
+							<i className="pi pi-pencil" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Edit Computer — {selectedUser?.Name?.replace(/\$$/, "")}</span>
+					</div>
+				}
+				modal
+				className="admin-dialog admin-dialog--computer"
+				onHide={hideAll}
+			>
+				<div className="admin-field">
+					<label>Description</label>
+					<InputText
+						value={computerEditDesc}
+						onChange={e => setComputerEditDesc(e.target.value)}
+						placeholder="e.g. Reception desk PC, Dell OptiPlex 7080"
+					/>
+				</div>
+				<div className="admin-field">
+					<label>Location</label>
+					<InputText
+						value={computerEditLocation}
+						onChange={e => setComputerEditLocation(e.target.value)}
+						placeholder="e.g. 2nd Floor, Control Room"
+					/>
+				</div>
+
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={hideAll} disabled={submitting} />
+					<Button label="Save Changes" icon="pi pi-check" className="admin-save-btn" onClick={handleEditComputer} loading={submitting} />
+				</div>
+			</Dialog>
+
 			{/* ── Kick Session Confirm Dialog ───────────────────────── */}
 			<Dialog
 				visible={kickDialog}
@@ -2067,6 +2469,259 @@ export default function AdminConsole() {
 					<Button label="Done" icon="pi pi-check" className="admin-save-btn" onClick={hideAll} />
 				</div>
 			</Dialog>
+
+			{/* ── Install Software Dialog ─────────────────────────── */}
+			<Dialog
+				visible={installSoftwareDialog}
+				style={{ width: "520px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(2,132,199,0.22)", fontSize: "1.2rem" }}>
+							<i className="pi pi-box" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>
+							{installBulkMode ? `Install Software on ${selectedComputers.length} PCs` : `Install Software — ${installTarget?.Name?.replace(/\$$/, "")}`}
+						</span>
+					</div>
+				}
+				modal className="admin-dialog" onHide={() => setInstallSoftwareDialog(false)}
+			>
+				<div className="admin-field">
+					<label>Select Installer from Repository *</label>
+					<Dropdown
+						value={installFilename}
+						options={softwareRepoFiles.map(f => ({ label: `${f.name} (${f.sizeMB} MB)`, value: f.name }))}
+						onChange={e => setInstallFilename(e.value)}
+						placeholder="Choose an installer..."
+						style={{ width: "100%" }}
+						filter filterPlaceholder="Search installers..."
+					/>
+				</div>
+				<div className="admin-field">
+					<label>Silent Install Arguments <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.78rem" }}>(optional — e.g. /qn /norestart)</span></label>
+					<InputText value={installSilentArgs} onChange={e => setInstallSilentArgs(e.target.value)} placeholder="Leave empty for defaults" />
+				</div>
+				<div className="admin-confirm-box" style={{ background: "rgba(2,132,199,0.06)", borderColor: "rgba(2,132,199,0.18)" }}>
+					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "#0284c7" }} />
+					<div style={{ fontSize: "0.84rem", color: "#475569" }}>
+						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. MSI files use <code>msiexec /i ... /qn</code> by default.
+					</div>
+				</div>
+				<div className="admin-dialog-footer">
+					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setInstallSoftwareDialog(false)} disabled={submitting} />
+					<Button label={submitting ? "Installing..." : "Install Now"} icon="pi pi-download" className="admin-save-btn" onClick={handleInstallSoftware} loading={submitting} disabled={!installFilename} />
+				</div>
+			</Dialog>
+
+			{/* ── Scan Updates Dialog ──────────────────────────────── */}
+			<Dialog
+				visible={scanUpdatesDialog}
+				style={{ width: "680px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(16,185,129,0.22)", fontSize: "1.2rem" }}>
+							<i className="pi pi-cloud-download" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Windows Updates — {scanTarget?.Name?.replace(/\$$/, "")}</span>
+					</div>
+				}
+				modal className="admin-dialog" onHide={() => setScanUpdatesDialog(false)}
+			>
+				{scanLoading && (
+					<div style={{ textAlign: "center", padding: "40px 0" }}>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
+						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Scanning for available updates...</p>
+						<p style={{ color: "#94a3b8", fontSize: "0.82rem" }}>This may take a few minutes depending on the PC</p>
+					</div>
+				)}
+				{!scanLoading && scanResults.length === 0 && (
+					<div style={{ textAlign: "center", padding: "40px 0" }}>
+						<i className="pi pi-check-circle" style={{ fontSize: "2.5rem", color: "#16a34a" }} />
+						<p style={{ color: "#1e293b", marginTop: 16, fontWeight: 700 }}>System is up to date!</p>
+						<p style={{ color: "#64748b", fontSize: "0.85rem" }}>No pending Windows Updates found on this machine.</p>
+					</div>
+				)}
+				{!scanLoading && scanResults.length > 0 && (
+					<>
+						<div style={{ marginBottom: 12, fontSize: "0.85rem", color: "#475569" }}>
+							<strong>{scanResults.length}</strong> update{scanResults.length !== 1 ? "s" : ""} available. Select which to install or install all.
+						</div>
+						<DataTable
+							value={scanResults}
+							selection={selectedKBs}
+							onSelectionChange={e => setSelectedKBs(e.value)}
+							dataKey="KB"
+							paginator rows={10}
+							stripedRows
+							className="admin-table"
+							style={{ fontSize: "0.82rem" }}
+							scrollable scrollHeight="320px"
+						>
+							<Column selectionMode="multiple" style={{ width: "3rem" }} />
+							<Column field="KB" header="KB" style={{ width: "12%" }} />
+							<Column field="Title" header="Update Title" style={{ width: "50%" }} />
+							<Column field="Severity" header="Severity" style={{ width: "14%" }}
+								body={row => (
+									<span className={`update-severity update-severity--${(row.Severity || "unspecified").toLowerCase()}`}>{row.Severity || "—"}</span>
+								)}
+							/>
+							<Column field="SizeMB" header="Size" style={{ width: "10%" }} body={row => `${row.SizeMB || 0} MB`} />
+						</DataTable>
+						<div className="admin-dialog-footer" style={{ marginTop: 12 }}>
+							<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setScanUpdatesDialog(false)} />
+							<Button
+								label={installUpdatesLoading ? "Installing..." : (selectedKBs.length > 0 ? `Install ${selectedKBs.length} Selected` : "Install All Updates")}
+								icon="pi pi-download"
+								className="admin-save-btn"
+								onClick={() => handleInstallUpdates(false)}
+								loading={installUpdatesLoading}
+							/>
+						</div>
+					</>
+				)}
+			</Dialog>
+
+			{/* ── Installed Software Dialog ────────────────────────── */}
+			<Dialog
+				visible={installedSwDialog}
+				style={{ width: "680px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(99,102,241,0.22)", fontSize: "1.2rem" }}>
+							<i className="pi pi-list" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Installed Software — {installedSwTarget?.Name?.replace(/\$$/, "")}</span>
+					</div>
+				}
+				modal className="admin-dialog" onHide={() => setInstalledSwDialog(false)}
+			>
+				{installedSwLoading && (
+					<div style={{ textAlign: "center", padding: "40px 0" }}>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
+						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Querying installed software...</p>
+					</div>
+				)}
+				{!installedSwLoading && (
+					<DataTable
+						value={installedSwList}
+						paginator rows={12}
+						stripedRows
+						className="admin-table"
+						style={{ fontSize: "0.82rem" }}
+						scrollable scrollHeight="400px"
+						emptyMessage="No software found or PC is unreachable."
+						globalFilterFields={["name", "publisher"]}
+						sortMode="multiple"
+					>
+						<Column field="name" header="Program Name" sortable style={{ width: "40%" }} />
+						<Column field="version" header="Version" style={{ width: "14%" }} />
+						<Column field="publisher" header="Publisher" sortable style={{ width: "28%" }} />
+						<Column field="sizeMB" header="Size (MB)" sortable style={{ width: "10%" }} />
+					</DataTable>
+				)}
+				<div className="admin-dialog-footer">
+					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setInstalledSwDialog(false)} />
+				</div>
+			</Dialog>
+
+			{/* ── Update History Dialog ────────────────────────────── */}
+			<Dialog
+				visible={updateHistoryDialog}
+				style={{ width: "680px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(251,146,60,0.22)", fontSize: "1.2rem" }}>
+							<i className="pi pi-history" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Update History — {updateHistoryTarget?.Name?.replace(/\$$/, "")}</span>
+					</div>
+				}
+				modal className="admin-dialog" onHide={() => setUpdateHistoryDialog(false)}
+			>
+				{updateHistoryLoading && (
+					<div style={{ textAlign: "center", padding: "40px 0" }}>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
+						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Loading update history...</p>
+					</div>
+				)}
+				{!updateHistoryLoading && (
+					<DataTable
+						value={updateHistoryList}
+						paginator rows={12}
+						stripedRows
+						className="admin-table"
+						style={{ fontSize: "0.82rem" }}
+						scrollable scrollHeight="400px"
+						emptyMessage="No update history found."
+						sortMode="multiple"
+					>
+						<Column field="KB" header="KB" style={{ width: "12%" }} />
+						<Column field="Title" header="Update Title" sortable style={{ width: "48%" }} />
+						<Column field="Date" header="Date" sortable style={{ width: "18%" }} />
+						<Column field="Result" header="Result" style={{ width: "14%" }}
+							body={row => (
+								<span className={`update-result update-result--${(row.Result || "unknown").toLowerCase()}`}>{row.Result || "—"}</span>
+							)}
+						/>
+					</DataTable>
+				)}
+				<div className="admin-dialog-footer">
+					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setUpdateHistoryDialog(false)} />
+				</div>
+			</Dialog>
+
+			{/* ── Install / Update Bulk Result Dialog ──────────────── */}
+			<Dialog
+				visible={installResultDialog}
+				style={{ width: "520px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(2,132,199,0.22)", fontSize: "1.2rem" }}>
+							<i className="pi pi-check-circle" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>
+							{installResult?.type === "bulk-updates" ? "Bulk Update Results" : "Bulk Install Results"}
+						</span>
+					</div>
+				}
+				modal className="admin-dialog" onHide={() => setInstallResultDialog(false)}
+			>
+				{installResult && (
+					<div>
+						<div className="admin-confirm-box" style={{ background: "rgba(22,163,74,0.06)", borderColor: "rgba(22,163,74,0.18)", marginBottom: 16 }}>
+							<i className="pi pi-check-circle" style={{ fontSize: "1.4rem", color: "#16a34a" }} />
+							<div>
+								<strong style={{ color: "#166534" }}>{installResult.success?.length || 0} machine{installResult.success?.length !== 1 ? "s" : ""} succeeded</strong>
+								{installResult.failed?.length > 0 && (
+									<p style={{ color: "#dc2626", marginTop: 4, fontSize: "0.85rem" }}>✗ {installResult.failed.length} machine{installResult.failed.length !== 1 ? "s" : ""} failed</p>
+								)}
+							</div>
+						</div>
+						{installResult.success?.length > 0 && (
+							<div style={{ maxHeight: 140, overflowY: "auto", border: "1px solid rgba(22,163,74,0.18)", borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
+								<strong style={{ fontSize: "0.8rem", color: "#16a34a" }}>Succeeded:</strong>
+								{installResult.success.map(id => (
+									<div key={id} style={{ fontSize: "0.78rem", color: "#334155", marginTop: 3 }}>✓ {id}</div>
+								))}
+							</div>
+						)}
+						{installResult.failed?.length > 0 && (
+							<div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid rgba(220,38,38,0.18)", borderRadius: 8, padding: "10px 12px" }}>
+								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed:</strong>
+								{installResult.failed.map(f => (
+									<div key={f.id} style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 4 }}>
+										• <strong>{f.id}</strong>: {f.error}
+									</div>
+								))}
+							</div>
+						)}
+					</div>
+				)}
+				<div className="admin-dialog-footer">
+					<Button label="Done" icon="pi pi-check" className="admin-save-btn" onClick={() => setInstallResultDialog(false)} />
+				</div>
+			</Dialog>
+
 		</main>
 	);
 }
