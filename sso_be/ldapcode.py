@@ -291,6 +291,7 @@ def format_employee(dn, attrs):
         "Mail": format_mail(attrs),
         "Mobile": first_attr(attrs, "telephoneNumber"),
         "Department": department_name_from_dn(first_attr(attrs, "distinguishedName") or dn),
+        "Designation": first_attr(attrs, "title"),
     }
 
 
@@ -374,19 +375,19 @@ def health():
     return jsonify(checks), status_code
 
 
-@app.route("/emp_data", methods=["GET", "POST"])
-def emp_data():
-    if request.headers.get("Data") != settings.employee_api_key:
-        return json_error("invalid request", 401)
+def get_employee_directory(force_refresh=False):
+    """Return the cached employee directory, refreshing from LDAP when stale.
 
+    Shared by /emp_data and by other modules (e.g. conference_booking) that
+    need to resolve employee name/department/email/designation without
+    duplicating the LDAP fetch-and-cache logic.
+    """
     now = time.time()
 
-    # Return cached data if still fresh
-    if _emp_cache["data"] is not None and (now - _emp_cache["cached_at"]) < _EMP_CACHE_TTL:
+    if not force_refresh and _emp_cache["data"] is not None and (now - _emp_cache["cached_at"]) < _EMP_CACHE_TTL:
         logger.debug("emp_data: serving from cache (age %.0fs)", now - _emp_cache["cached_at"])
-        return jsonify(_emp_cache["data"])
+        return _emp_cache["data"]
 
-    # Cache is stale or empty — fetch from LDAP
     logger.info("emp_data: refreshing employee cache from LDAP")
     connection = None
     try:
@@ -395,15 +396,14 @@ def emp_data():
             settings.ldap_base_dn,
             ldap.SCOPE_SUBTREE,
             "(userPrincipalName=*)",
-            ["cn", "distinguishedName", "mail", "sAMAccountName", "telephoneNumber"],
+            ["cn", "distinguishedName", "mail", "sAMAccountName", "telephoneNumber", "title"],
         )
-    except ldap.LDAPError as exc:
+    except ldap.LDAPError:
         logger.exception("Employee LDAP query failed")
-        # Serve stale cache rather than returning an error, if we have any
         if _emp_cache["data"] is not None:
             logger.warning("emp_data: LDAP failed, serving stale cache")
-            return jsonify(_emp_cache["data"])
-        return json_error(f"LDAP query failed: {exc}", 503)
+            return _emp_cache["data"]
+        raise
     finally:
         if connection:
             try:
@@ -418,12 +418,22 @@ def emp_data():
 
     employees.sort(key=lambda item: (item["Department"], item["Name"], item["Emp_id"]))
 
-    # Update cache
     _emp_cache["data"] = employees
     _emp_cache["cached_at"] = now
     logger.info("emp_data: cache updated with %d employees", len(employees))
 
-    return jsonify(employees)
+    return employees
+
+
+@app.route("/emp_data", methods=["GET", "POST"])
+def emp_data():
+    if request.headers.get("Data") != settings.employee_api_key:
+        return json_error("invalid request", 401)
+
+    try:
+        return jsonify(get_employee_directory())
+    except ldap.LDAPError as exc:
+        return json_error(f"LDAP query failed: {exc}", 503)
 
 
 @app.route("/token", methods=["POST"])
@@ -4402,6 +4412,19 @@ try {
         return jsonify(data)
     except _json.JSONDecodeError:
         return jsonify([])
+
+
+# ---------------------------------------------------------------------------
+#  Conference Room Booking module (self-contained blueprint + SQLite store)
+# ---------------------------------------------------------------------------
+from conference_booking import register_conference_routes
+
+register_conference_routes(
+    app=app,
+    require_login_token=require_login_token,
+    get_employee_directory=get_employee_directory,
+    admin_department=DEPARTMENT_MAP.get("IT"),
+)
 
 
 if __name__ == "__main__":

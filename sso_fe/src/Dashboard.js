@@ -1237,15 +1237,16 @@ export default function Dashboard() {
 							</button>
 						</>
 					)}
+
 					<button
 						type="button"
 						className="nav-dir-btn"
-						onClick={() => navigate("/leave")}
-						title="View and apply for your department's leave calendar"
+						onClick={() => navigate("/conference-rooms")}
 					>
 						<i className="pi pi-calendar" aria-hidden="true" />
-						<span>Leave Management</span>
+						<span>Conference Rooms</span>
 					</button>
+
 					<button
 						type="button"
 						className="nav-dir-btn nav-changepwd-btn"
@@ -1259,8 +1260,8 @@ export default function Dashboard() {
 						)}
 					</button>
 
-					<a href="#applications">Applications</a>
-					<a href="#quick-links">Quick Links</a>
+					{/* <a href="#applications">Applications</a>
+					<a href="#quick-links">Quick Links</a> */}
 					<Button
 						className="dashboard-logout dashboard-logout--nav"
 						icon="pi pi-sign-out"
