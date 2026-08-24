@@ -4,6 +4,7 @@ import LoginApp from "./LoginPage.js";
 import Dashboard from "./Dashboard.js";
 import ResetPassword from "./ResetPassword.js";
 import AdminConsole from "./AdminConsole.js";
+import ConferenceBookingPage from "./conference/ConferenceBookingPage.js";
 import "./App.css";
 
 export default function App() {
@@ -36,6 +37,7 @@ export default function App() {
 				<Route path="dashboard" element={<Dashboard />} />
 				<Route path="reset-password" element={<ResetPassword />} />
 				<Route path="admin" element={<AdminConsole />} />
+				<Route path="conference-rooms" element={<ConferenceBookingPage />} />
 			</Routes>
 		</div>
 	);
