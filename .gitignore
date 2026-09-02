@@ -1,3 +1,6 @@
 node_modules/
+posoco_circulars/
+posoco_useful_info/
+hr_portal_downloads/
 __pycache__/
 *.py[cod]

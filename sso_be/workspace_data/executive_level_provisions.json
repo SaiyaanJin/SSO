@@ -1,0 +1,112 @@
+{
+  "E2": {
+    "designation": "Assistant Manager (AM)",
+    "payScale": "₹50,000 - ₹1,60,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹60,000 | Revised Ceiling: ₹1,50,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 75 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹3,950/day | Y Class: ₹3,100/day | Z Class: ₹2,500/day",
+    "tourDailyAllowance": "Food & Incidental: ₹780/day (X Class) | Composite: ₹1,000/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Preventive Health Checkup for Self & Spouse"
+  },
+  "E3": {
+    "designation": "Deputy Manager (DM)",
+    "payScale": "₹60,000 - ₹1,80,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹60,000 | Revised Ceiling: ₹1,50,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 75 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹3,950/day | Y Class: ₹3,100/day | Z Class: ₹2,500/day",
+    "tourDailyAllowance": "Food & Incidental: ₹910/day (X Class) | Composite: ₹1,150/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Preventive Health Checkup for Self & Spouse"
+  },
+  "E4": {
+    "designation": "Manager",
+    "payScale": "₹70,000 - ₹2,00,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹60,000 | Revised Ceiling: ₹1,50,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 95 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹5,250/day | Y Class: ₹4,150/day | Z Class: ₹3,300/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,040/day (X Class) | Composite: ₹1,300/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Comprehensive Health Checkup for Self & Spouse"
+  },
+  "E5": {
+    "designation": "Senior Manager",
+    "payScale": "₹80,000 - ₹2,20,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹80,000 | Revised Ceiling: ₹2,25,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 95 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹5,250/day | Y Class: ₹4,150/day | Z Class: ₹3,300/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,040/day (X Class) | Composite: ₹1,300/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Comprehensive Health Checkup for Self & Spouse"
+  },
+  "E6": {
+    "designation": "Chief Manager",
+    "payScale": "₹90,000 - ₹2,40,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹80,000 | Revised Ceiling: ₹2,25,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 110 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹7,000/day | Y Class: ₹5,500/day | Z Class: ₹4,400/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,170/day (X Class) | Composite: ₹1,470/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Comprehensive Health Checkup for Self & Spouse"
+  },
+  "E7": {
+    "designation": "Assistant General Manager (AGM)",
+    "payScale": "₹1,00,000 - ₹2,60,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹1,00,000 | Revised Ceiling: ₹3,00,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 110 Litres/mo | Scooter: 45 Litres/mo",
+    "hotelAccommodation": "X Class: ₹7,000/day | Y Class: ₹5,500/day | Z Class: ₹4,400/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,170/day (X Class) | Composite: ₹1,470/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Comprehensive Health Checkup for Self & Spouse"
+  },
+  "E8": {
+    "designation": "General Manager (GM) / Chief General Manager (CGM)",
+    "payScale": "₹1,20,000 - ₹2,80,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "GM: ₹1.5L / ₹5.0L | CGM: ₹2.5L / ₹6.0L Ceiling",
+    "conveyanceFuel": "Car: 120 Litres/mo",
+    "hotelAccommodation": "X Class: ₹12,250/day | Y Class: ₹9,650/day | Z Class: ₹7,700/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,300/day (X Class) | Composite: ₹1,630/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Executive Health Checkup for Self & Spouse"
+  },
+  "E9": {
+    "designation": "Executive Director (ED)",
+    "payScale": "₹1,50,000 - ₹3,00,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Initial: ₹4,00,000 | Revised Ceiling: ₹8,00,000 (5 Yrs Life)",
+    "conveyanceFuel": "Car: 120 Litres/mo",
+    "hotelAccommodation": "X Class: ₹17,500/day | Y Class: ₹13,750/day | Z Class: ₹11,000/day",
+    "tourDailyAllowance": "Food & Incidental: ₹1,430/day (X Class) | Composite: ₹1,790/day",
+    "hraRate": "X Class: 30% | Y Class: 20% | Z Class: 10% of Basic",
+    "healthCheckup": "Annual Comprehensive Executive Health Checkup"
+  },
+  "Director": {
+    "designation": "Functional Director (Board Level)",
+    "payScale": "₹1,80,000 - ₹3,40,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "As per Board decision / Actuals",
+    "conveyanceFuel": "Car: Official Car / Actuals",
+    "hotelAccommodation": "Boarding & Lodging as per Actuals",
+    "tourDailyAllowance": "Food & Incidental: Actuals + ₹910/day | Composite: ₹1,820/day",
+    "hraRate": "Board Level Housing / Actual HRA",
+    "healthCheckup": "Comprehensive Executive Medical Coverage"
+  },
+  "CMD": {
+    "designation": "Chairman & Managing Director (CMD)",
+    "payScale": "₹2,00,000 - ₹3,70,000",
+    "perksCafeteria": "35% of Basic Pay",
+    "furnitureAllowance": "Actuals / As per Board decision",
+    "conveyanceFuel": "Car: Dedicated Official Vehicle",
+    "hotelAccommodation": "Boarding & Lodging as per Actuals",
+    "tourDailyAllowance": "Food & Incidental: Actuals + ₹910/day | Composite: ₹1,820/day",
+    "hraRate": "CMD Bungalow / Accommodation",
+    "healthCheckup": "Full Medical Coverage"
+  }
+}

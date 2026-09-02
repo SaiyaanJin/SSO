@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import logging
 import os
 import random
@@ -2773,6 +2774,177 @@ def get_attendance_punch():
     except Exception as exc:
         logger.error("AMS proxy fetch failed: %s", exc)
         return json_error("Could not reach attendance system", 503)
+
+
+# ─────────────────────────────────────────────────────────────────
+#  POSOCO / Grid-India Circulars & Provisions Hub API
+# ─────────────────────────────────────────────────────────────────
+CIRCULARS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sso_fe", "posoco_circulars")
+
+@app.route("/api/circulars", methods=["GET"])
+def get_circulars_list():
+    """Return all circulars sorted in descending order of date."""
+    if not os.path.exists(CIRCULARS_DIR):
+        return jsonify([])
+
+    items = []
+    import re
+    for fname in os.listdir(CIRCULARS_DIR):
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})\s*-\s*(.+?)\.(pdf|html)$", fname, re.IGNORECASE)
+        if m:
+            date_str, title, ext = m.groups()
+            fpath = os.path.join(CIRCULARS_DIR, fname)
+            size_bytes = os.path.getsize(fpath)
+
+            if size_bytes > 1024 * 1024:
+                size_str = f"{size_bytes / (1024 * 1024):.1f} MB"
+            else:
+                size_str = f"{max(1, int(size_bytes / 1024))} KB"
+
+            title_lower = title.lower()
+            if any(k in title_lower for k in ["perk", "allowance", "crockery", "laptop", "mobile", "conveyance", "lease", "hba", "briefcase", "cafeteria", "uniform", "da ", "ida", "pay"]):
+                cat = "Perks & Allowances"
+            elif any(k in title_lower for k in ["medical", "health", "hospital", "prmb", "cataract", "quarantine", "covid"]):
+                cat = "Medical & Health"
+            elif any(k in title_lower for k in ["ta ", "travelling", "journey", "air", "accommodation", "hotel"]):
+                cat = "Travel & TA"
+            elif any(k in title_lower for k in ["leave", "holiday", "ccl", "compensatory", "absence"]):
+                cat = "Leave & Holidays"
+            elif any(k in title_lower for k in ["promotion", "recruitment", "et ", "cda", "conduct", "career", "designation", "transfer"]):
+                cat = "HR & Promotions"
+            else:
+                cat = "General & Welfare"
+
+            items.append({
+                "filename": fname,
+                "date": date_str,
+                "title": title,
+                "ext": ext.lower(),
+                "size": size_str,
+                "category": cat
+            })
+
+    # Sort descending by date (latest first)
+    items.sort(key=lambda x: x["date"], reverse=True)
+    return jsonify(items)
+
+
+@app.route("/api/circulars/file/<path:filename>", methods=["GET"])
+def view_circular_file(filename):
+    """Serve PDF/HTML inline in browser window (no auto download)."""
+    from flask import send_from_directory
+    safe_name = os.path.basename(filename)
+    fpath = os.path.join(CIRCULARS_DIR, safe_name)
+    if not os.path.exists(fpath):
+        return json_error("File not found", 404)
+
+    mimetype = "application/pdf" if safe_name.lower().endswith(".pdf") else "text/html"
+    response = send_from_directory(CIRCULARS_DIR, safe_name, mimetype=mimetype)
+    response.headers["Content-Disposition"] = f'inline; filename="{safe_name}"'
+    return response
+
+
+@app.route("/api/circulars/download/<path:filename>", methods=["GET"])
+def download_circular_file(filename):
+    """Force download of PDF/HTML file."""
+    from flask import send_from_directory
+    safe_name = os.path.basename(filename)
+    fpath = os.path.join(CIRCULARS_DIR, safe_name)
+    if not os.path.exists(fpath):
+        return json_error("File not found", 404)
+
+    return send_from_directory(CIRCULARS_DIR, safe_name, as_attachment=True)
+
+
+@app.route("/api/circulars/provisions", methods=["GET"])
+def get_circulars_provisions():
+    """Return executive level provisions (E1 to E9) and category provisions db."""
+    prov_file = os.path.join(DATA_DIR, "executive_level_provisions.json")
+    db_file = os.path.join(DATA_DIR, "latest_provisions_db.json")
+
+    provisions = {}
+    db = {}
+    if os.path.exists(prov_file):
+        with open(prov_file, "r", encoding="utf-8") as f:
+            provisions = json.load(f)
+
+    if os.path.exists(db_file):
+        with open(db_file, "r", encoding="utf-8") as f:
+            db = json.load(f)
+
+    return jsonify({
+        "executiveLevels": provisions,
+        "categoryProvisions": db
+    })
+
+
+# ─────────────────────────────────────────────────────────────────
+#  Useful Information & HR Manuals API
+# ─────────────────────────────────────────────────────────────────
+USEFUL_INFO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sso_fe", "posoco_useful_info")
+
+@app.route("/api/useful-info", methods=["GET"])
+def get_useful_info_list():
+    """Return all Useful Information files and manuals."""
+    index_file = os.path.join(DATA_DIR, "useful_info_index.json")
+    if os.path.exists(index_file):
+        with open(index_file, "r", encoding="utf-8") as f:
+            return jsonify(json.load(f))
+
+    if not os.path.exists(USEFUL_INFO_DIR):
+        return jsonify([])
+
+    items = []
+    for fname in os.listdir(USEFUL_INFO_DIR):
+        fpath = os.path.join(USEFUL_INFO_DIR, fname)
+        if os.path.isdir(fpath):
+            continue
+        size_bytes = os.path.getsize(fpath)
+        if size_bytes > 1024 * 1024:
+            size_str = f"{size_bytes / (1024 * 1024):.1f} MB"
+        else:
+            size_str = f"{max(1, int(size_bytes / 1024))} KB"
+
+        ext = fname.rsplit(".", 1)[-1].lower()
+        clean_title = fname.rsplit(".", 1)[0].replace("TO-", "").replace("-", " ").replace("_", " ").title()
+
+        items.append({
+            "filename": fname,
+            "title": clean_title,
+            "category": "HR Policies & Useful Info",
+            "ext": ext,
+            "size": size_str,
+            "sizeBytes": size_bytes
+        })
+
+    return jsonify(items)
+
+
+@app.route("/api/useful-info/file/<path:filename>", methods=["GET"])
+def view_useful_info_file(filename):
+    """Serve Useful Information document inline in browser window (no auto download)."""
+    from flask import send_from_directory
+    safe_name = os.path.basename(filename)
+    fpath = os.path.join(USEFUL_INFO_DIR, safe_name)
+    if not os.path.exists(fpath):
+        return json_error("File not found", 404)
+
+    mimetype = "application/pdf" if safe_name.lower().endswith(".pdf") else "text/html"
+    response = send_from_directory(USEFUL_INFO_DIR, safe_name, mimetype=mimetype)
+    response.headers["Content-Disposition"] = f'inline; filename="{safe_name}"'
+    return response
+
+
+@app.route("/api/useful-info/download/<path:filename>", methods=["GET"])
+def download_useful_info_file(filename):
+    """Force download of Useful Information document."""
+    from flask import send_from_directory
+    safe_name = os.path.basename(filename)
+    fpath = os.path.join(USEFUL_INFO_DIR, safe_name)
+    if not os.path.exists(fpath):
+        return json_error("File not found", 404)
+
+    return send_from_directory(USEFUL_INFO_DIR, safe_name, as_attachment=True)
 
 
 # ---------------------------------------------------------------------------
