@@ -30,6 +30,12 @@ const formatCountdown = (totalSeconds) => {
 
 const quickLinks = [
 	{
+		label: "HR Circulars & Provisions",
+		icon: "pi pi-file-pdf",
+		url: "/circulars",
+		tone: "indigo",
+	},
+	{
 		label: "Finance Website",
 		icon: "pi pi-wallet",
 		url: "https://fin.posoco.in/posoco",
@@ -142,6 +148,15 @@ const floatingQuickLinks = [
 
 
 const applications = [
+	{
+		imageName: "HRD.jpeg",
+		linkTo: "/circulars",
+		title: "HR Circulars & Provisions",
+		desc: "GRID-INDIA Official Circulars Repository & Executive Level Provisions (E1-E9)",
+		category: "People",
+		accent: "indigo",
+		icon: "pi pi-file-pdf",
+	},
 	{
 		imageName: "MorningPresntn.png",
 		linkTo: "https://mp.erldc.in",
