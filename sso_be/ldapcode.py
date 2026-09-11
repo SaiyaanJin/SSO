@@ -2694,7 +2694,13 @@ def _save_visit_count(count):
 
 @app.route("/site-visits", methods=["GET"])
 def site_visits():
-    """Increment and return the total site visit count."""
+    """Return the total site visit count (read-only, does not increment)."""
+    return jsonify({"count": _get_visit_count()})
+
+
+@app.route("/site-visits/increment", methods=["POST"])
+def site_visits_increment():
+    """Increment and return the total site visit count. Call exactly once per successful login."""
     with _visit_lock:
         count = _get_visit_count() + 1
         _save_visit_count(count)

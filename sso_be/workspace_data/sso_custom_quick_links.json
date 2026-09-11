@@ -1,8 +1,8 @@
 [
   {
+    "icon": "pi pi-lock-open",
     "label": "Password Manager",
-    "url": "https://pwdmgr.grid-india.in/",
     "tone": "teal",
-    "icon": "pi pi-lock-open"
+    "url": "https://pwdmgr.grid-india.in/"
   }
 ]

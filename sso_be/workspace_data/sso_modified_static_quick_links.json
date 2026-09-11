@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "originalLabel": "Finance Website",
+    "label": "Finance Website",
+    "url": "https://fin.grid-india.in/emp",
+    "tone": "amber",
+    "icon": "pi pi-wallet"
+  }
+]

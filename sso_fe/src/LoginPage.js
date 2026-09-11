@@ -134,6 +134,7 @@ function LoginApp() {
 					setExpiryChecked(true);
 				} else {
 					localStorage.setItem("token", token);
+					axios.post(`${SSO_API}/site-visits/increment`).catch(() => {});
 					navigate("/dashboard");
 				}
 			} else {
@@ -151,6 +152,7 @@ function LoginApp() {
 	const handleProceedToDashboard = () => {
 		if (pendingToken) {
 			localStorage.setItem("token", pendingToken);
+			axios.post(`${SSO_API}/site-visits/increment`).catch(() => {});
 			navigate("/dashboard");
 		}
 	};

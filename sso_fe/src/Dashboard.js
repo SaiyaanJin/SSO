@@ -8,15 +8,18 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Dialog } from "primereact/dialog";
 import { InputText } from "primereact/inputtext";
+import { MultiSelect } from "primereact/multiselect";
 import { jwtDecode as jwt_decode } from "jwt-decode";
 import GILogo from "./staticFiles/GILogo.png";
 import "./cssFiles/ButtonDemo.css";
 import "./Dashboard.css";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
-import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, HeadingLevel, BorderStyle } from "docx";
+import hrdEmployeeData from "./hrdEmployeeData.json";
+const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, HeadingLevel, BorderStyle } = require("docx");
 
 const SESSION_DURATION_MS = 5 * 60 * 60 * 1000;
+const HRD_REGION_ORDER = ["NLDC", "NRLDC", "WRLDC", "SRLDC", "ERLDC", "NERLDC", "CC"];
 
 const formatCountdown = (totalSeconds) => {
 	const hours = Math.floor(totalSeconds / 3600);
@@ -704,31 +707,157 @@ export default function Dashboard() {
 
 	// Employee Directory States
 	const [showEmpDirectory, setShowEmpDirectory] = useState(false);
+	const [empDirView, setEmpDirView] = useState("ad"); // "ad" | "hrd"
+	const [empDirDisplayMode, setEmpDirDisplayMode] = useState("table"); // "table" | "cards"
+	const [empDeptFilter, setEmpDeptFilter] = useState([]); // array of selected department names; empty = all
+	const [copyToast, setCopyToast] = useState(null); // toast message or null
+	const [tabIndicatorStyle, setTabIndicatorStyle] = useState(null);
+	const adTabRef = useRef(null);
+	const hrdTabRef = useRef(null);
 	const [empData, setEmpData] = useState([]);
 	const [filters, setFilters] = useState({
 		global: { value: null, matchMode: FilterMatchMode.CONTAINS },
 	});
 	const [globalFilterValue, setGlobalFilterValue] = useState("");
 
+	// HRD Directory States (offline HR master data, all GRID-INDIA regions/offices)
+	const [hrdFilters, setHrdFilters] = useState({
+		global: { value: null, matchMode: FilterMatchMode.CONTAINS },
+	});
+	const [hrdGlobalFilterValue, setHrdGlobalFilterValue] = useState("");
+	const [hrdRegionFilter, setHrdRegionFilter] = useState("All");
+
+	// Avatar initials & theme colors helper
+	const getInitials = useCallback((name) => {
+		if (!name || typeof name !== "string") return "?";
+		const parts = name.trim().split(/\s+/);
+		if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+		return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+	}, []);
+
+	// A single cohesive, muted tonal family (no rainbow) — flat colors, not gradients, for a calmer, more professional directory.
+	const getAvatarStyle = useCallback((name) => {
+		const tones = ["#0f766e", "#0d9488", "#0e7490", "#155e75", "#334155", "#475569"];
+		if (!name) return { background: tones[0] };
+		let hash = 0;
+		for (let i = 0; i < name.length; i++) {
+			hash = name.charCodeAt(i) + ((hash << 5) - hash);
+		}
+		const index = Math.abs(hash) % tones.length;
+		return { background: tones[index] };
+	}, []);
+
+	const handleCopyText = useCallback((text, label) => {
+		if (!text) return;
+		navigator.clipboard.writeText(text).then(() => {
+			setCopyToast(`${label} copied to clipboard!`);
+			setTimeout(() => {
+				setCopyToast(null);
+			}, 2500);
+		}).catch(() => {
+			// Fallback copy
+			const el = document.createElement("textarea");
+			el.value = text;
+			document.body.appendChild(el);
+			el.select();
+			document.execCommand("copy");
+			document.body.removeChild(el);
+			setCopyToast(`${label} copied to clipboard!`);
+			setTimeout(() => {
+				setCopyToast(null);
+			}, 2500);
+		});
+	}, []);
+
+	const adDeptOptions = useMemo(() => {
+		const set = new Set();
+		empData.forEach((e) => {
+			if (e.Department) set.add(e.Department);
+		});
+		return Array.from(set).sort().map((d) => ({ label: d, value: d }));
+	}, [empData]);
+
+	const hrdDeptOptions = useMemo(() => {
+		const set = new Set();
+		hrdEmployeeData.forEach((e) => {
+			if (e.Department) set.add(e.Department);
+		});
+		return Array.from(set).sort().map((d) => ({ label: d, value: d }));
+	}, []);
+
 	const empTableData = useMemo(() => {
-		return empData.map((emp) => ({
+		let data = empData.map((emp) => ({
 			...emp,
 			ssoStatus: activeUsers.includes(emp.Emp_id) ? "Logged In" : "Offline",
 		}));
-	}, [empData, activeUsers]);
+		if (empDeptFilter.length > 0) {
+			data = data.filter((emp) => empDeptFilter.includes(emp.Department));
+		}
+		return data;
+	}, [empData, activeUsers, empDeptFilter]);
+
+	const hrdRegionOptions = useMemo(() => {
+		const counts = {};
+		hrdEmployeeData.forEach((r) => {
+			counts[r.Region] = (counts[r.Region] || 0) + 1;
+		});
+		const ordered = HRD_REGION_ORDER.filter((r) => counts[r]);
+		return [
+			{ key: "All", label: "All Regions", count: hrdEmployeeData.length },
+			...ordered.map((r) => ({ key: r, label: r, count: counts[r] })),
+		];
+	}, []);
+
+	const hrdFilteredData = useMemo(() => {
+		let data = hrdEmployeeData;
+		if (hrdRegionFilter !== "All") {
+			data = data.filter((r) => r.Region === hrdRegionFilter);
+		}
+		if (empDeptFilter.length > 0) {
+			data = data.filter((r) => empDeptFilter.includes(r.Department));
+		}
+		return data;
+	}, [hrdRegionFilter, empDeptFilter]);
+
+	// AD tab is restricted to the IT department; every other user only ever sees the HRD directory.
+	const isViewingAd = empDirView === "ad" && userDepartment === "Information Technology (IT)";
+
+	// Position the sliding tab indicator under whichever tab is active.
+	useEffect(() => {
+		if (!showEmpDirectory) return;
+		const activeEl = isViewingAd ? adTabRef.current : hrdTabRef.current;
+		if (activeEl) {
+			setTabIndicatorStyle({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
+		}
+	}, [showEmpDirectory, isViewingAd]);
+
+	const onHrdGlobalFilterChange = (e) => {
+		const value = e.target.value;
+		let _filters = { ...hrdFilters };
+		_filters["global"].value = value;
+		setHrdFilters(_filters);
+		setHrdGlobalFilterValue(value);
+	};
 
 	const fetchEmpData = () => {
 		setShowEmpDirectory(true);
-		axios
-			.get("https://sso.erldc.in:5000/emp_data", {
-				headers: { Data: "Sanju8@92" },
-			})
-			.then((res) => {
-				setEmpData(res.data);
-			})
-			.catch((err) => {
-				console.error("Failed to fetch emp_data", err);
-			});
+
+		// Active Directory data is restricted to the IT department; everyone else only gets the HRD directory.
+		const isItUser = userDepartment === "Information Technology (IT)";
+		setEmpDirView(isItUser ? "ad" : "hrd");
+
+		if (isItUser) {
+			axios
+				.get("https://sso.erldc.in:5000/emp_data", {
+					headers: { Data: "Sanju8@92" },
+				})
+				.then((res) => {
+					setEmpData(res.data);
+				})
+				.catch((err) => {
+					console.error("Failed to fetch emp_data", err);
+				});
+		}
 
 		// Fetch currently logged-in SSO users if currentUserId is 00162
 		const token = localStorage.getItem("token");
@@ -770,6 +899,20 @@ export default function Dashboard() {
 			"Contact Number": emp.Mobile || "",
 		}));
 
+	const getHrdExportRows = () =>
+		hrdFilteredData.map((emp, idx) => ({
+			"S.No.": idx + 1,
+			"Emp No": emp.EmpNo || "",
+			"Name": emp.Name || "",
+			"Level": emp.Level || "",
+			"Designation": emp.Designation || "",
+			"Department": emp.Department || "",
+			"Region": emp.Region || "",
+			"Location": emp.Location || "",
+			"Mobile": emp.Mobile || "",
+			"Email": emp.Email || "",
+		}));
+
 	const downloadAsExcel = () => {
 		const rows = getExportRows();
 		const ws = XLSX.utils.json_to_sheet(rows);
@@ -787,11 +930,28 @@ export default function Dashboard() {
 		XLSX.writeFile(wb, "ERLDC_Employee_Directory.xlsx");
 	};
 
-	const downloadAsWord = async () => {
-		const rows = getExportRows();
-		const headers = ["S.No.", "Name", "Department", "Employee ID", "Email ID", "Contact Number"];
-		const colWidths = [600, 2000, 2800, 1400, 3000, 1800]; // twips (1/20 pt)
+	const downloadHrdAsExcel = () => {
+		const rows = getHrdExportRows();
+		const ws = XLSX.utils.json_to_sheet(rows);
+		ws["!cols"] = [
+			{ wch: 7 }, // S.No.
+			{ wch: 10 }, // Emp No
+			{ wch: 30 }, // Name
+			{ wch: 7 }, // Level
+			{ wch: 18 }, // Designation
+			{ wch: 18 }, // Department
+			{ wch: 9 }, // Region
+			{ wch: 14 }, // Location
+			{ wch: 14 }, // Mobile
+			{ wch: 32 }, // Email
+		];
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "HRD Directory");
+		XLSX.writeFile(wb, `GridIndia_HRD_Directory${hrdRegionFilter !== "All" ? `_${hrdRegionFilter}` : ""}.xlsx`);
+	};
 
+	// Generic docx table builder shared by both the AD and HRD directory exports
+	const buildAndDownloadWordDoc = async ({ heading, rows, headers, colWidths, filename }) => {
 		const cellBorder = {
 			top: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
 			bottom: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
@@ -799,7 +959,7 @@ export default function Dashboard() {
 			right: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
 		};
 
-		const makeCell = (text, isHeader = false) =>
+		const makeCell = (text, colIdx, isHeader = false) =>
 			new TableCell({
 				borders: cellBorder,
 				shading: isHeader ? { fill: "1E3A5F" } : undefined,
@@ -807,29 +967,10 @@ export default function Dashboard() {
 					new Paragraph({
 						children: [
 							new TextRun({
-								text: String(text),
+								text: String(text ?? ""),
 								bold: isHeader,
 								color: isHeader ? "FFFFFF" : "1E293B",
 								size: isHeader ? 22 : 20,
-								font: "Calibri",
-							}),
-						],
-						alignment: AlignmentType.LEFT,
-					}),
-				],
-				width: { size: colWidths[headers.indexOf(String(text)) !== -1 ? headers.indexOf(String(text)) : 0], type: WidthType.DXA },
-			});
-
-		const makeDataCell = (text, colIdx) =>
-			new TableCell({
-				borders: cellBorder,
-				children: [
-					new Paragraph({
-						children: [
-							new TextRun({
-								text: String(text || ""),
-								color: "1E293B",
-								size: 20,
 								font: "Calibri",
 							}),
 						],
@@ -841,18 +982,18 @@ export default function Dashboard() {
 
 		const headerRow = new TableRow({
 			tableHeader: true,
-			children: headers.map((h) => makeCell(h, true)),
+			children: headers.map((h, idx) => makeCell(h, idx, true)),
 		});
 
 		const dataRows = rows.map(
 			(row) =>
 				new TableRow({
-					children: Object.values(row).map((val, idx) => makeDataCell(val, idx)),
+					children: Object.values(row).map((val, idx) => makeCell(val, idx, false)),
 				})
 		);
 
 		const table = new Table({
-			width: { size: 11000, type: WidthType.DXA },
+			width: { size: colWidths.reduce((a, b) => a + b, 0), type: WidthType.DXA },
 			rows: [headerRow, ...dataRows],
 		});
 
@@ -865,7 +1006,7 @@ export default function Dashboard() {
 							heading: HeadingLevel.HEADING_1,
 							children: [
 								new TextRun({
-									text: "ERLDC – Employee Directory",
+									text: heading,
 									bold: true,
 									color: "1E3A5F",
 									size: 32,
@@ -892,21 +1033,27 @@ export default function Dashboard() {
 		});
 
 		const blob = await Packer.toBlob(doc);
-		saveAs(blob, "ERLDC_Employee_Directory.docx");
+		saveAs(blob, filename);
 	};
 
-	const header = (
-		<div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-			<span className="p-input-icon-left">
-				<i className="pi pi-search" />
-				<InputText
-					value={globalFilterValue}
-					onChange={onGlobalFilterChange}
-					placeholder="Search Personnel"
-				/>
-			</span>
-		</div>
-	);
+	const downloadAsWord = () =>
+		buildAndDownloadWordDoc({
+			heading: "ERLDC – Employee Directory",
+			rows: getExportRows(),
+			headers: ["S.No.", "Name", "Department", "Employee ID", "Email ID", "Contact Number"],
+			colWidths: [600, 2000, 2800, 1400, 3000, 1800], // twips (1/20 pt)
+			filename: "ERLDC_Employee_Directory.docx",
+		});
+
+	const downloadHrdAsWord = () =>
+		buildAndDownloadWordDoc({
+			heading: "GRID-INDIA – HRD Employee Directory",
+			rows: getHrdExportRows(),
+			headers: ["S.No.", "Emp No", "Name", "Level", "Designation", "Department", "Region", "Location", "Mobile", "Email"],
+			colWidths: [500, 700, 2200, 500, 1300, 1400, 800, 1200, 1200, 2600], // twips (1/20 pt)
+			filename: `GridIndia_HRD_Directory${hrdRegionFilter !== "All" ? `_${hrdRegionFilter}` : ""}.docx`,
+		});
+
 
 	const saveWorkspaceData = (payload) => {
 		const token = localStorage.getItem("token");
@@ -1233,25 +1380,24 @@ export default function Dashboard() {
 				</div>
 				<div className="dashboard-nav__actions">
 					{userDepartment === "Information Technology (IT)" && (
-						<>
-							<button
-								type="button"
-								className="nav-dir-btn nav-admin-btn"
-								onClick={() => navigate("/admin")}
-							>
-								<i className="pi pi-shield" aria-hidden="true" />
-								<span>Admin Console</span>
-							</button>
-							<button
-								type="button"
-								className="nav-dir-btn"
-								onClick={fetchEmpData}
-							>
-								<i className="pi pi-address-book" aria-hidden="true" />
-								<span>Employee Directory</span>
-							</button>
-						</>
+						<button
+							type="button"
+							className="nav-dir-btn nav-admin-btn"
+							onClick={() => navigate("/admin")}
+						>
+							<i className="pi pi-shield" aria-hidden="true" />
+							<span>Admin Console</span>
+						</button>
 					)}
+
+					<button
+						type="button"
+						className="nav-dir-btn"
+						onClick={fetchEmpData}
+					>
+						<i className="pi pi-address-book" aria-hidden="true" />
+						<span>Employee Directory</span>
+					</button>
 
 					<button
 						type="button"
@@ -1582,151 +1728,566 @@ export default function Dashboard() {
 								<p className="emp-dir-dialog-header__eyebrow">ERLDC, Grid India</p>
 								<h2 className="emp-dir-dialog-header__title">Employee Directory</h2>
 							</div>
-							{empData.length > 0 && (
+							{(isViewingAd ? empTableData.length : hrdFilteredData.length) > 0 && (
 								<span className="emp-dir-count-badge">
-									{empData.length} Personnel
+									<i className="pi pi-users" style={{ marginRight: '6px', fontSize: '0.8rem' }} />
+									{isViewingAd ? empTableData.length : hrdFilteredData.length} Personnel
 								</span>
 							)}
 						</div>
 					}
 					visible={showEmpDirectory}
-					style={{ width: '88vw', maxWidth: '1280px', height: '100vh' }}
-					maximizable
 					modal
 					className="emp-dir-dialog"
 					onHide={() => setShowEmpDirectory(false)}
 				>
-					<DataTable
-						filters={filters}
-						globalFilterFields={["Name", "Emp_id", "Department", "Mail", "Mobile", "ssoStatus"]}
-						header={
-							<div className="emp-dir-table-toolbar">
-								<span className="emp-dir-search-wrap">
-									<i className="pi pi-search" />
-									<InputText
-										value={globalFilterValue}
-										onChange={onGlobalFilterChange}
-										placeholder="Search by name, ID, department, email…"
-										className="emp-dir-search-input"
-									/>
-								</span>
-								<div className="emp-dir-export-btns">
-									<button
-										type="button"
-										className="emp-dir-export-btn emp-dir-export-btn--excel"
-										onClick={downloadAsExcel}
-										title="Download as Excel (.xlsx)"
-										disabled={empTableData.length === 0}
-									>
-										<i className="pi pi-file-excel" />
-										<span>Excel</span>
-									</button>
-									<button
-										type="button"
-										className="emp-dir-export-btn emp-dir-export-btn--word"
-										onClick={downloadAsWord}
-										title="Download as Word (.docx)"
-										disabled={empTableData.length === 0}
-									>
-										<i className="pi pi-file-word" />
-										<span>Word</span>
-									</button>
-								</div>
-							</div>
-						}
-						emptyMessage={
-							<div className="emp-dir-empty">
-								<i className="pi pi-search" />
-								<p>No personnel match your search criteria.</p>
-							</div>
-						}
-						rows={12}
-						paginator
-						rowsPerPageOptions={[10, 25, 50]}
-						scrollable
-						scrollHeight="flex"
-						value={empTableData}
-						stripedRows
-						showGridlines
-						className="emp-dir-table"
-						sortMode="multiple"
-					>
-						<Column
-							header="#"
-							body={(_, opts) => <span className="emp-dir-row-num">{opts.rowIndex + 1}</span>}
-							style={{ width: '3.5rem', textAlign: 'center' }}
-						/>
-						<Column
-							field="Department"
-							header="Department"
-							style={{ width: '20%' }}
-							sortable
-							body={(rowData) => (
-								<span className="emp-dir-dept-badge">{rowData.Department}</span>
-							)}
-						/>
-						<Column
-							field="Name"
-							header="Employee Name"
-							style={{ width: '20%' }}
-							sortable
-							body={(rowData) => (
-								<span className="emp-dir-name">
-									<i className="pi pi-user" />
-									{rowData.Name}
-								</span>
-							)}
-						/>
-						<Column
-							field="Emp_id"
-							header="Employee ID"
-							style={{ width: '12%' }}
-							sortable
-							body={(rowData) => (
-								<code className="emp-dir-empid">{rowData.Emp_id}</code>
-							)}
-						/>
-						<Column
-							field="Mail"
-							header="E-Mail Address"
-							style={{ width: '25%' }}
-							sortable
-							body={(rowData) => (
-								<a href={`mailto:${rowData.Mail}`} className="emp-dir-mail-link">
-									<i className="pi pi-envelope" />
-									{rowData.Mail}
-								</a>
-							)}
-						/>
-						<Column
-							field="Mobile"
-							header="Contact Number"
-							style={{ width: '15%' }}
-							body={(rowData) => (
-								<span className="emp-dir-phone">
-									<i className="pi pi-phone" />
-									{rowData.Mobile}
-								</span>
-							)}
-						/>
-						{currentUserId === "00162" && (
-							<Column
-								field="ssoStatus"
-								header="SSO Status"
-								style={{ width: '12%', textAlign: 'center' }}
-								sortable
-								body={(rowData) => {
-									const isOnline = rowData.ssoStatus === "Logged In";
-									return (
-										<span className={`emp-dir-status-badge emp-dir-status-badge--${isOnline ? 'online' : 'offline'}`}>
-											<span className="emp-dir-status-badge__dot" />
-											{rowData.ssoStatus}
-										</span>
-									);
+					{copyToast && (
+						<div className="emp-dir-toast" role="status" aria-live="polite">
+							<i className="pi pi-check-circle" />
+							<span>{copyToast}</span>
+						</div>
+					)}
+
+					{userDepartment === "Information Technology (IT)" && (
+						<div className="emp-dir-view-tabs" role="tablist" aria-label="Directory source">
+							<button
+								type="button"
+								role="tab"
+								ref={adTabRef}
+								aria-selected={empDirView === "ad"}
+								className={`emp-dir-view-tab${empDirView === "ad" ? " emp-dir-view-tab--active" : ""}`}
+								onClick={() => {
+									setEmpDirView("ad");
+									setEmpDeptFilter([]);
 								}}
+							>
+								<i className="pi pi-verified" aria-hidden="true" />
+								Active Directory
+								<span className="emp-dir-view-tab__count">{empData.length}</span>
+							</button>
+							<button
+								type="button"
+								role="tab"
+								ref={hrdTabRef}
+								aria-selected={empDirView === "hrd"}
+								className={`emp-dir-view-tab${empDirView === "hrd" ? " emp-dir-view-tab--active" : ""}`}
+								onClick={() => {
+									setEmpDirView("hrd");
+									setEmpDeptFilter([]);
+								}}
+							>
+								<i className="pi pi-sitemap" aria-hidden="true" />
+								HRD Directory
+								<span className="emp-dir-view-tab__count">{hrdEmployeeData.length}</span>
+							</button>
+							{tabIndicatorStyle && (
+								<span className="emp-dir-view-tabs__indicator" style={tabIndicatorStyle} />
+							)}
+						</div>
+					)}
+
+					{/* ── Toolbar: Search, Dept Filter, View Switcher & Exports ── */}
+					<div className="emp-dir-table-toolbar">
+						<span className="emp-dir-search-wrap">
+							<i className="pi pi-search" />
+							<InputText
+								value={isViewingAd ? globalFilterValue : hrdGlobalFilterValue}
+								onChange={isViewingAd ? onGlobalFilterChange : onHrdGlobalFilterChange}
+								placeholder={isViewingAd ? "Search AD directory…" : "Search by name, designation, region, location…"}
+								className="emp-dir-search-input"
 							/>
-						)}
-					</DataTable>
+							{(isViewingAd ? globalFilterValue : hrdGlobalFilterValue) && (
+								<button
+									type="button"
+									className="emp-dir-search-clear"
+									onClick={() => {
+										if (isViewingAd) {
+											setGlobalFilterValue("");
+											setFilters({ global: { value: null, matchMode: FilterMatchMode.CONTAINS } });
+										} else {
+											setHrdGlobalFilterValue("");
+											setHrdFilters({ global: { value: null, matchMode: FilterMatchMode.CONTAINS } });
+										}
+									}}
+									title="Clear Search"
+								>
+									<i className="pi pi-times" />
+								</button>
+							)}
+						</span>
+
+						{/* Department Filter (multi-select) */}
+						<div className="emp-dir-dept-filter-wrap">
+							<i className="pi pi-filter" aria-hidden="true" />
+							<MultiSelect
+								value={empDeptFilter}
+								onChange={(e) => setEmpDeptFilter(e.value)}
+								options={isViewingAd ? adDeptOptions : hrdDeptOptions}
+								optionLabel="label"
+								optionValue="value"
+								placeholder="All Departments"
+								display="chip"
+								filter
+								showClear
+								maxSelectedLabels={2}
+								selectedItemsLabel="{0} departments"
+								className="emp-dir-dept-multiselect"
+								panelClassName="emp-dir-dept-multiselect-panel"
+								aria-label="Filter by department"
+							/>
+						</div>
+
+						{/* Layout View Mode Switcher */}
+						<div className="emp-dir-view-mode-toggle" data-active={empDirDisplayMode}>
+							<span className="emp-dir-mode-toggle__indicator" aria-hidden="true" />
+							<button
+								type="button"
+								className={`emp-dir-mode-btn ${empDirDisplayMode === "table" ? "emp-dir-mode-btn--active" : ""}`}
+								onClick={() => setEmpDirDisplayMode("table")}
+								title="Table View"
+							>
+								<i className="pi pi-table" />
+							</button>
+							<button
+								type="button"
+								className={`emp-dir-mode-btn ${empDirDisplayMode === "cards" ? "emp-dir-mode-btn--active" : ""}`}
+								onClick={() => setEmpDirDisplayMode("cards")}
+								title="Cards Grid View"
+							>
+								<i className="pi pi-th-large" />
+							</button>
+						</div>
+
+						{/* Export Actions */}
+						<div className="emp-dir-export-btns">
+							<button
+								type="button"
+								className="emp-dir-export-btn emp-dir-export-btn--excel"
+								onClick={isViewingAd ? downloadAsExcel : downloadHrdAsExcel}
+								title="Download as Excel (.xlsx)"
+								disabled={(isViewingAd ? empTableData.length : hrdFilteredData.length) === 0}
+							>
+								<i className="pi pi-file-excel" />
+								<span>Excel</span>
+							</button>
+							<button
+								type="button"
+								className="emp-dir-export-btn emp-dir-export-btn--word"
+								onClick={isViewingAd ? downloadAsWord : downloadHrdAsWord}
+								title="Download as Word (.docx)"
+								disabled={(isViewingAd ? empTableData.length : hrdFilteredData.length) === 0}
+							>
+								<i className="pi pi-file-word" />
+								<span>Word</span>
+							</button>
+						</div>
+					</div>
+
+					{!isViewingAd && (
+						<div className="emp-dir-region-pills" aria-label="Filter HRD directory by region">
+							{hrdRegionOptions.map((opt) => (
+								<button
+									key={opt.key}
+									type="button"
+									className={`emp-dir-region-pill emp-dir-region-pill--${opt.key.toLowerCase()}${hrdRegionFilter === opt.key ? " emp-dir-region-pill--active" : ""}`}
+									onClick={() => setHrdRegionFilter(opt.key)}
+								>
+									{opt.label}
+									<span className="emp-dir-region-pill__count">{opt.count}</span>
+								</button>
+							))}
+						</div>
+					)}
+
+					{/* ── Cards View Mode Layout ── */}
+					{empDirDisplayMode === "cards" ? (
+						<div className="emp-dir-cards-container">
+							{(isViewingAd ? empTableData : hrdFilteredData).length === 0 ? (
+								<div className="emp-dir-empty">
+									<i className="pi pi-search" />
+									<p>No personnel match your filter criteria.</p>
+								</div>
+							) : (
+								<div className="emp-dir-cards-grid">
+									{(isViewingAd ? empTableData : hrdFilteredData).map((emp, idx) => (
+										<article key={emp.Emp_id || emp.EmpNo || idx} className="emp-dir-card">
+											<div className="emp-dir-card__header">
+												<span className="emp-dir-card__avatar" style={getAvatarStyle(emp.Name)}>
+													{getInitials(emp.Name)}
+												</span>
+												<div className="emp-dir-card__info">
+													<h3 className="emp-dir-card__name">{emp.Name}</h3>
+													<div className="emp-dir-card__tags">
+														{emp.Designation && <span className="emp-dir-designation-badge">{emp.Designation}</span>}
+														{emp.Level && <span className="emp-dir-level-badge">Level {emp.Level}</span>}
+													</div>
+												</div>
+											</div>
+
+											<div className="emp-dir-card__body">
+												<div className="emp-dir-card__meta">
+													{emp.Department && (
+														<span className="emp-dir-dept-badge">{emp.Department}</span>
+													)}
+													{emp.Region && (
+														<span className={`emp-dir-region-badge emp-dir-region-badge--${emp.Region.toLowerCase()}`}>
+															{emp.Region}
+														</span>
+													)}
+													{emp.Location && (
+														<span className="emp-dir-location">
+															<i className="pi pi-map-marker" />
+															{emp.Location}
+														</span>
+													)}
+													{emp.ssoStatus && (
+														<span className={`emp-dir-status-badge emp-dir-status-badge--${emp.ssoStatus === "Logged In" ? 'online' : 'offline'}`}>
+															<span className="emp-dir-status-badge__dot" />
+															{emp.ssoStatus}
+														</span>
+													)}
+												</div>
+
+												<div className="emp-dir-card__contacts">
+													{(emp.Emp_id || emp.EmpNo) && (
+														<button
+															type="button"
+															className="emp-dir-card-contact-btn"
+															onClick={() => handleCopyText(emp.Emp_id || emp.EmpNo, "Employee ID")}
+															title="Click to copy Employee ID"
+														>
+															<i className="pi pi-id-card" />
+															<code>ID: {emp.Emp_id || emp.EmpNo}</code>
+															<i className="pi pi-copy emp-dir-card-copy-icon" />
+														</button>
+													)}
+													{(emp.Mail || emp.Email) && (
+														<div className="emp-dir-card-contact-row">
+															<a href={`mailto:${emp.Mail || emp.Email}`} className="emp-dir-mail-link">
+																<i className="pi pi-envelope" />
+																<span>{emp.Mail || emp.Email}</span>
+															</a>
+															<button
+																type="button"
+																className="emp-dir-quick-copy-btn"
+																onClick={() => handleCopyText(emp.Mail || emp.Email, "Email")}
+																title="Copy Email"
+															>
+																<i className="pi pi-copy" />
+															</button>
+														</div>
+													)}
+													{emp.Mobile && (
+														<div className="emp-dir-card-contact-row">
+															<a href={`tel:${emp.Mobile}`} className="emp-dir-phone">
+																<i className="pi pi-phone" />
+																<span>{emp.Mobile}</span>
+															</a>
+															<button
+																type="button"
+																className="emp-dir-quick-copy-btn"
+																onClick={() => handleCopyText(emp.Mobile, "Mobile number")}
+																title="Copy Mobile"
+															>
+																<i className="pi pi-copy" />
+															</button>
+														</div>
+													)}
+												</div>
+											</div>
+										</article>
+									))}
+								</div>
+							)}
+						</div>
+					) : (
+						/* ── Table View Mode Layout ── */
+						isViewingAd ? (
+							<DataTable
+								filters={filters}
+								globalFilterFields={["Name", "Emp_id", "Department", "Mail", "Mobile", "ssoStatus"]}
+								emptyMessage={
+									<div className="emp-dir-empty">
+										<i className="pi pi-search" />
+										<p>No personnel match your search criteria.</p>
+									</div>
+								}
+								rows={12}
+								paginator
+								rowsPerPageOptions={[10, 25, 50]}
+								scrollable
+								scrollHeight="flex"
+								value={empTableData}
+								stripedRows
+								showGridlines
+								className="emp-dir-table"
+								sortMode="multiple"
+							>
+								<Column
+									header="#"
+									body={(_, opts) => <span className="emp-dir-row-num">{opts.rowIndex + 1}</span>}
+									style={{ width: '3.5rem', textAlign: 'center' }}
+								/>
+								<Column
+									field="Department"
+									header="Department"
+									style={{ width: '18%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-dept-badge">{rowData.Department}</span>
+									)}
+								/>
+								<Column
+									field="Name"
+									header="Employee Name"
+									style={{ width: '22%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-name">
+											<span className="emp-dir-avatar" style={getAvatarStyle(rowData.Name)}>
+												{getInitials(rowData.Name)}
+											</span>
+											<span className="emp-dir-name-text">{rowData.Name}</span>
+										</span>
+									)}
+								/>
+								<Column
+									field="Emp_id"
+									header="Employee ID"
+									style={{ width: '13%' }}
+									sortable
+									body={(rowData) => (
+										<button
+											type="button"
+											className="emp-dir-empid-btn"
+											onClick={() => handleCopyText(rowData.Emp_id, "Employee ID")}
+											title="Click to copy Employee ID"
+										>
+											<code>{rowData.Emp_id}</code>
+											<i className="pi pi-copy" />
+										</button>
+									)}
+								/>
+								<Column
+									field="Mail"
+									header="E-Mail Address"
+									style={{ width: '25%' }}
+									sortable
+									body={(rowData) => (
+										<div className="emp-dir-cell-copy-wrap">
+											<a href={`mailto:${rowData.Mail}`} className="emp-dir-mail-link">
+												<i className="pi pi-envelope" />
+												{rowData.Mail}
+											</a>
+											<button
+												type="button"
+												className="emp-dir-quick-copy-btn"
+												onClick={() => handleCopyText(rowData.Mail, "Email address")}
+												title="Copy Email"
+											>
+												<i className="pi pi-copy" />
+											</button>
+										</div>
+									)}
+								/>
+								<Column
+									field="Mobile"
+									header="Contact Number"
+									style={{ width: '16%' }}
+									body={(rowData) => (
+										<div className="emp-dir-cell-copy-wrap">
+											<a href={`tel:${rowData.Mobile}`} className="emp-dir-phone">
+												<i className="pi pi-phone" />
+												{rowData.Mobile}
+											</a>
+											{rowData.Mobile && (
+												<button
+													type="button"
+													className="emp-dir-quick-copy-btn"
+													onClick={() => handleCopyText(rowData.Mobile, "Contact number")}
+													title="Copy Contact Number"
+												>
+													<i className="pi pi-copy" />
+												</button>
+											)}
+										</div>
+									)}
+								/>
+								{currentUserId === "00162" && (
+									<Column
+										field="ssoStatus"
+										header="SSO Status"
+										style={{ width: '12%', textAlign: 'center' }}
+										sortable
+										body={(rowData) => {
+											const isOnline = rowData.ssoStatus === "Logged In";
+											return (
+												<span className={`emp-dir-status-badge emp-dir-status-badge--${isOnline ? 'online' : 'offline'}`}>
+													<span className="emp-dir-status-badge__dot" />
+													{rowData.ssoStatus}
+												</span>
+											);
+										}}
+									/>
+								)}
+							</DataTable>
+						) : (
+							<DataTable
+								filters={hrdFilters}
+								globalFilterFields={["EmpNo", "Name", "Level", "Designation", "Department", "Region", "Location", "Mobile", "Email"]}
+								emptyMessage={
+									<div className="emp-dir-empty">
+										<i className="pi pi-search" />
+										<p>No personnel match your search criteria.</p>
+									</div>
+								}
+								rows={12}
+								paginator
+								rowsPerPageOptions={[10, 25, 50, 100]}
+								scrollable
+								scrollHeight="flex"
+								value={hrdFilteredData}
+								stripedRows
+								showGridlines
+								className="emp-dir-table emp-dir-table--hrd"
+								sortMode="multiple"
+								multiSortMeta={[{ field: "Region", order: 1 }]}
+							>
+								<Column
+									header="#"
+									body={(_, opts) => <span className="emp-dir-row-num">{opts.rowIndex + 1}</span>}
+									style={{ width: '3.2rem', textAlign: 'center' }}
+								/>
+								<Column
+									field="Region"
+									header="Region"
+									style={{ width: '9%' }}
+									sortable
+									body={(rowData) => (
+										<span className={`emp-dir-region-badge emp-dir-region-badge--${rowData.Region.toLowerCase()}`}>{rowData.Region}</span>
+									)}
+								/>
+								<Column
+									field="Location"
+									header="Location"
+									style={{ width: '10%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-location">
+											<i className="pi pi-map-marker" />
+											{rowData.Location}
+										</span>
+									)}
+								/>
+								<Column
+									field="Name"
+									header="Employee Name"
+									style={{ width: '18%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-name">
+											<span className="emp-dir-avatar" style={getAvatarStyle(rowData.Name)}>
+												{getInitials(rowData.Name)}
+											</span>
+											<span className="emp-dir-name-text">{rowData.Name}</span>
+										</span>
+									)}
+								/>
+								<Column
+									field="Designation"
+									header="Designation"
+									style={{ width: '12%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-designation-badge">{rowData.Designation}</span>
+									)}
+								/>
+								<Column
+									field="Level"
+									header="Level"
+									style={{ width: '6%', textAlign: 'center' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-level-badge">E-{rowData.Level || "—"}</span>
+									)}
+								/>
+								<Column
+									field="Department"
+									header="Department"
+									style={{ width: '11%' }}
+									sortable
+									body={(rowData) => (
+										<span className="emp-dir-dept-badge">{rowData.Department}</span>
+									)}
+								/>
+								<Column
+									field="EmpNo"
+									header="Emp No"
+									style={{ width: '8%' }}
+									sortable
+									body={(rowData) => (
+										<button
+											type="button"
+											className="emp-dir-empid-btn"
+											onClick={() => handleCopyText(rowData.EmpNo, "Employee ID")}
+											title="Click to copy Employee ID"
+										>
+											<code>{rowData.EmpNo}</code>
+											<i className="pi pi-copy" />
+										</button>
+									)}
+								/>
+								<Column
+									field="Mobile"
+									header="Mobile"
+									style={{ width: '11%' }}
+									sortable
+									body={(rowData) => (
+										rowData.Mobile ? (
+											<div className="emp-dir-cell-copy-wrap">
+												<a href={`tel:${rowData.Mobile}`} className="emp-dir-phone">
+													<i className="pi pi-phone" />
+													{rowData.Mobile}
+												</a>
+												<button
+													type="button"
+													className="emp-dir-quick-copy-btn"
+													onClick={() => handleCopyText(rowData.Mobile, "Mobile number")}
+													title="Copy Mobile"
+												>
+													<i className="pi pi-copy" />
+												</button>
+											</div>
+										) : <span className="emp-dir-na">—</span>
+									)}
+								/>
+								<Column
+									field="Email"
+									header="E-Mail Address"
+									style={{ width: '18%' }}
+									sortable
+									body={(rowData) => (
+										rowData.Email ? (
+											<div className="emp-dir-cell-copy-wrap">
+												<a href={`mailto:${rowData.Email}`} className="emp-dir-mail-link">
+													<i className="pi pi-envelope" />
+													{rowData.Email}
+												</a>
+												<button
+													type="button"
+													className="emp-dir-quick-copy-btn"
+													onClick={() => handleCopyText(rowData.Email, "Email address")}
+													title="Copy Email"
+												>
+													<i className="pi pi-copy" />
+												</button>
+											</div>
+										) : <span className="emp-dir-na">—</span>
+									)}
+								/>
+							</DataTable>
+						)
+					)}
 				</Dialog>
 
 				<Dialog
