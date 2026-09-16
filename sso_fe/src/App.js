@@ -6,6 +6,7 @@ import ResetPassword from "./ResetPassword.js";
 import AdminConsole from "./AdminConsole.js";
 import ConferenceBookingPage from "./conference/ConferenceBookingPage.js";
 import CircularsPage from "./CircularsPage.js";
+import LeavePage from "./leave/LeavePage.js";
 import "./App.css";
 
 export default function App() {
@@ -40,6 +41,7 @@ export default function App() {
 				<Route path="admin" element={<AdminConsole />} />
 				<Route path="conference-rooms" element={<ConferenceBookingPage />} />
 				<Route path="circulars" element={<CircularsPage />} />
+				<Route path="leave/*" element={<LeavePage />} />
 			</Routes>
 		</div>
 	);
