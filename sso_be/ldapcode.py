@@ -4605,6 +4605,19 @@ register_conference_routes(
 )
 
 
+# ---------------------------------------------------------------------------
+#  IT Department Leave Management module (self-contained blueprint + SQLite store)
+# ---------------------------------------------------------------------------
+from leave_management import register_leave_routes
+
+register_leave_routes(
+    app=app,
+    require_login_token=require_login_token,
+    get_employee_directory=get_employee_directory,
+    admin_department=DEPARTMENT_MAP.get("IT"),
+)
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=settings.debug)
 

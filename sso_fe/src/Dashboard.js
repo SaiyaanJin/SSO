@@ -195,10 +195,6 @@ const applications = [
 		category: "Operations",
 		accent: "teal",
 		icon: "pi pi-desktop",
-		links: [
-			{ label: "Old CRMS", url: "https://crms.erldc.in/", icon: "pi pi-history" },
-			{ label: "New CRMS", url: "http://10.3.230.130:8000/", icon: "pi pi-star" },
-		],
 	},
 	{
 		imageName: "MIS.png",
@@ -1406,6 +1402,16 @@ export default function Dashboard() {
 					>
 						<i className="pi pi-calendar" aria-hidden="true" />
 						<span>Conference Rooms</span>
+					</button>
+
+					<button
+						type="button"
+						className="nav-dir-btn"
+						onClick={() => navigate("/leave")}
+						title="IT Department Leave Management"
+					>
+						<i className="pi pi-calendar-plus" aria-hidden="true" />
+						<span>Leave Management</span>
 					</button>
 
 					<button
