@@ -2,8 +2,6 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import SSOBack from "./staticFiles/SSO_back.png";
-import "bootstrap/dist/css/bootstrap.min.css";
-import "primeicons/primeicons.css";
 import "./ResetPassword.css";
 
 const API_BASE = "https://sso.erldc.in:5000";

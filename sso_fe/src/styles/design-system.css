@@ -1,0 +1,958 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ERLDC SSO — Design System
+   ---------------------------------------------------------------------------
+   Direction  : "Control-room calm". Cool neutral surfaces, one grid-teal
+                accent, colour reserved for meaning (status, alerts).
+   Type       : Plus Jakarta Sans (display) · Inter (UI/body) ·
+                JetBrains Mono (clocks, IDs, counts). Self-hosted, works
+                on the intranet without Google Fonts.
+   Scale      : 4px spacing grid, 150–250ms ease-out motion.
+   Every module (Login, Dashboard, Admin, Circulars, Leave, Conference)
+   reads from these tokens; module token sets alias onto them.
+═══════════════════════════════════════════════════════════════════════════ */
+
+html:root {
+	/* ── Typography ─────────────────────────────────────────────────── */
+	--sso-font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+	--sso-font-body: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+	--sso-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+	--sso-text-xs: 0.75rem;   /* 12 */
+	--sso-text-sm: 0.8125rem; /* 13 */
+	--sso-text-md: 0.9375rem; /* 15 */
+	--sso-text-lg: 1.0625rem; /* 17 */
+	--sso-text-xl: 1.375rem;  /* 22 */
+	--sso-text-2xl: 1.75rem;  /* 28 */
+	--sso-text-3xl: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+	--sso-text-hero: clamp(2.5rem, 1.6rem + 4vw, 4.5rem);
+
+	/* ── Spacing (4px grid) ─────────────────────────────────────────── */
+	--sso-s-1: 4px;
+	--sso-s-2: 8px;
+	--sso-s-3: 12px;
+	--sso-s-4: 16px;
+	--sso-s-5: 20px;
+	--sso-s-6: 24px;
+	--sso-s-8: 32px;
+	--sso-s-10: 40px;
+	--sso-s-12: 48px;
+	--sso-s-16: 64px;
+
+	/* ── Shape ──────────────────────────────────────────────────────── */
+	--sso-r-xs: 6px;
+	--sso-r-sm: 8px;
+	--sso-r-md: 12px;
+	--sso-r-lg: 16px;
+	--sso-r-xl: 20px;
+	--sso-r-pill: 999px;
+
+	--sso-control-h: 44px;
+	--sso-control-h-sm: 36px;
+	--sso-icon-btn: 40px;
+	--sso-page-max: 1440px;
+	--sso-nav-h: 64px;
+
+	/* ── Motion ─────────────────────────────────────────────────────── */
+	--sso-dur-fast: 150ms;
+	--sso-dur: 200ms;
+	--sso-dur-slow: 250ms;
+	--sso-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+	/* ── Colour: light ──────────────────────────────────────────────── */
+	--sso-bg: #f3f5f8;
+	--sso-surface: #ffffff;
+	--sso-surface-2: #f7f9fb;
+	--sso-surface-3: #edf1f5;
+	--sso-surface-inverse: #0d1726;
+	--sso-overlay: rgba(13, 23, 38, 0.48);
+
+	--sso-border: #dfe5ec;
+	--sso-border-strong: #c7d0db;
+	--sso-field-border: #8492a4;   /* ≥3:1 against surface */
+
+	--sso-ink: #0d1726;
+	--sso-ink-2: #3f4b5c;
+	--sso-ink-3: #5c6879;          /* ≥4.5:1 on surface & bg */
+	--sso-ink-disabled: #9aa5b3;
+	--sso-ink-inverse: #f5f8fb;
+
+	--sso-accent: #0f766e;         /* 5.4:1 on white */
+	--sso-accent-hover: #0c5f58;
+	--sso-accent-press: #0a4f4a;
+	--sso-accent-ink: #ffffff;
+	--sso-accent-text: #0f766e;
+	--sso-accent-soft: #e5f3f1;
+	--sso-accent-soft-2: #cfe9e5;
+	--sso-accent-border: #8ccbc3;
+
+	--sso-success: #15803d;
+	--sso-success-soft: #e7f5ec;
+	--sso-warning: #a35207;
+	--sso-warning-soft: #fdf1e3;
+	--sso-danger: #b42318;
+	--sso-danger-hover: #912018;
+	--sso-danger-soft: #fdecea;
+	--sso-info: #1d4ed8;
+	--sso-info-soft: #e8eefc;
+
+	--sso-disabled-bg: #e6eaef;
+
+	--sso-shadow-xs: 0 1px 2px rgba(13, 23, 38, 0.06);
+	--sso-shadow-sm: 0 1px 2px rgba(13, 23, 38, 0.05), 0 2px 8px rgba(13, 23, 38, 0.05);
+	--sso-shadow-md: 0 2px 4px rgba(13, 23, 38, 0.04), 0 8px 24px rgba(13, 23, 38, 0.08);
+	--sso-shadow-lg: 0 4px 8px rgba(13, 23, 38, 0.05), 0 24px 56px rgba(13, 23, 38, 0.14);
+
+	--sso-focus-ring: 0 0 0 3px color-mix(in srgb, var(--sso-accent) 38%, transparent);
+	--sso-focus-ring-danger: 0 0 0 3px color-mix(in srgb, var(--sso-danger) 30%, transparent);
+
+	/* App-card hue set (used sparingly as small markers, never fills) */
+	--sso-hue-blue: #1d4ed8;
+	--sso-hue-teal: #0f766e;
+	--sso-hue-green: #15803d;
+	--sso-hue-amber: #a35207;
+	--sso-hue-red: #b42318;
+	--sso-hue-indigo: #4338ca;
+	--sso-hue-violet: #6d28d9;
+
+	color-scheme: light;
+
+	/* ── PrimeReact variable bridge ─────────────────────────────────── */
+	--primary-color: var(--sso-accent);
+	--primary-color-text: var(--sso-accent-ink);
+	--text-color: var(--sso-ink);
+	--text-color-secondary: var(--sso-ink-3);
+	--surface-ground: var(--sso-bg);
+	--surface-section: var(--sso-surface);
+	--surface-card: var(--sso-surface);
+	--surface-overlay: var(--sso-surface);
+	--surface-border: var(--sso-border);
+	--surface-hover: var(--sso-surface-3);
+	--highlight-bg: var(--sso-accent-soft);
+	--highlight-text-color: var(--sso-accent-text);
+	--focus-ring: var(--sso-focus-ring);
+	--maskbg: var(--sso-overlay);
+	--font-family: var(--sso-font-body);
+	--border-radius: var(--sso-r-sm);
+
+	/* Bootstrap bridge */
+	--bs-body-font-family: var(--sso-font-body);
+	--bs-body-color: var(--sso-ink);
+	--bs-body-bg: var(--sso-bg);
+	--bs-link-color: var(--sso-accent-text);
+	--bs-link-color-rgb: 15, 118, 110;
+	--bs-link-hover-color: var(--sso-accent-hover);
+	--bs-border-color: var(--sso-border);
+}
+
+html[data-theme="dark"]:root {
+	--sso-bg: #0a1018;
+	--sso-surface: #111924;
+	--sso-surface-2: #151f2c;
+	--sso-surface-3: #1b2737;
+	--sso-surface-inverse: #e8edf3;
+	--sso-overlay: rgba(2, 6, 12, 0.66);
+
+	--sso-border: #223042;
+	--sso-border-strong: #31435a;
+	--sso-field-border: #5d718a;
+
+	--sso-ink: #e8edf3;
+	--sso-ink-2: #b4c0ce;
+	--sso-ink-3: #8b9bb0;
+	--sso-ink-disabled: #566477;
+	--sso-ink-inverse: #0d1726;
+
+	--sso-accent: #2dd4bf;
+	--sso-accent-hover: #5eead4;
+	--sso-accent-press: #99f6e4;
+	--sso-accent-ink: #032420;
+	--sso-accent-text: #5eead4;
+	--sso-accent-soft: rgba(45, 212, 191, 0.12);
+	--sso-accent-soft-2: rgba(45, 212, 191, 0.2);
+	--sso-accent-border: rgba(45, 212, 191, 0.42);
+
+	--sso-success: #4ade80;
+	--sso-success-soft: rgba(74, 222, 128, 0.12);
+	--sso-warning: #fbbf24;
+	--sso-warning-soft: rgba(251, 191, 36, 0.12);
+	--sso-danger: #f87171;
+	--sso-danger-hover: #fca5a5;
+	--sso-danger-soft: rgba(248, 113, 113, 0.13);
+	--sso-info: #93b4fd;
+	--sso-info-soft: rgba(147, 180, 253, 0.13);
+
+	--sso-disabled-bg: #1a2431;
+
+	--sso-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+	--sso-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+	--sso-shadow-md: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
+	--sso-shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.3), 0 24px 60px rgba(0, 0, 0, 0.5);
+
+	--sso-hue-blue: #93b4fd;
+	--sso-hue-teal: #5eead4;
+	--sso-hue-green: #86efac;
+	--sso-hue-amber: #fcd34d;
+	--sso-hue-red: #fca5a5;
+	--sso-hue-indigo: #a5b4fc;
+	--sso-hue-violet: #c4b5fd;
+
+	color-scheme: dark;
+
+	--bs-link-color-rgb: 94, 234, 212;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Base
+═══════════════════════════════════════════════════════════════════════════ */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	min-height: 100%;
+	background: var(--sso-bg);
+	color: var(--sso-ink);
+	scroll-behavior: smooth;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100%;
+	background: var(--sso-bg);
+	color: var(--sso-ink);
+	font-family: var(--sso-font-body);
+	font-size: var(--sso-text-md);
+	line-height: 1.55;
+	font-feature-settings: "cv11", "ss01";
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4 {
+	font-family: var(--sso-font-display);
+	color: var(--sso-ink);
+	letter-spacing: -0.02em;
+	line-height: 1.15;
+	text-wrap: balance;
+}
+
+p {
+	text-wrap: pretty;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	-webkit-tap-highlight-color: transparent;
+}
+
+a {
+	color: var(--sso-accent-text);
+	text-underline-offset: 3px;
+}
+
+a:hover {
+	color: var(--sso-accent-hover);
+}
+
+code,
+kbd,
+samp {
+	font-family: var(--sso-font-mono);
+}
+
+kbd {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 var(--sso-s-1);
+	border: 1px solid var(--sso-border-strong);
+	border-bottom-width: 2px;
+	border-radius: var(--sso-r-xs);
+	background: var(--sso-surface);
+	color: var(--sso-ink-3);
+	font-size: var(--sso-text-xs);
+	line-height: 1;
+}
+
+::selection {
+	background: var(--sso-accent-soft-2);
+	color: var(--sso-ink);
+}
+
+/* One focus language for every control in the portal */
+:focus {
+	outline: none;
+}
+
+:focus-visible {
+	outline: 2px solid var(--sso-accent);
+	outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+	outline: none;
+	box-shadow: var(--sso-focus-ring);
+}
+
+/* Disabled: fill + ink + cursor, never opacity alone */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+	cursor: not-allowed;
+}
+
+/* Scrollbars */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--sso-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+	border: 3px solid transparent;
+	border-radius: var(--sso-r-pill);
+	background: var(--sso-border-strong) padding-box;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.sso-visually-hidden {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.sso-skip-link {
+	position: fixed;
+	top: var(--sso-s-2);
+	left: var(--sso-s-2);
+	z-index: 1000;
+	padding: var(--sso-s-2) var(--sso-s-4);
+	border-radius: var(--sso-r-sm);
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+	font-weight: 600;
+	text-decoration: none;
+	transform: translateY(-160%);
+	transition: transform var(--sso-dur) var(--sso-ease);
+}
+
+.sso-skip-link:focus-visible {
+	transform: translateY(0);
+	color: var(--sso-accent-ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Shared primitives (opt-in classes for new UI)
+═══════════════════════════════════════════════════════════════════════════ */
+.sso-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--sso-s-2);
+	min-height: var(--sso-control-h);
+	padding: 0 var(--sso-s-5);
+	border: 1px solid transparent;
+	border-radius: var(--sso-r-sm);
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+	font-weight: 600;
+	font-size: var(--sso-text-md);
+	line-height: 1;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--sso-dur-fast) var(--sso-ease),
+		border-color var(--sso-dur-fast) var(--sso-ease),
+		color var(--sso-dur-fast) var(--sso-ease),
+		box-shadow var(--sso-dur-fast) var(--sso-ease),
+		transform var(--sso-dur-fast) var(--sso-ease);
+}
+
+.sso-btn:hover {
+	background: var(--sso-accent-hover);
+	color: var(--sso-accent-ink);
+}
+
+.sso-btn:active {
+	background: var(--sso-accent-press);
+	transform: translateY(1px);
+}
+
+.sso-btn:disabled,
+.sso-btn[aria-disabled="true"] {
+	border-color: transparent;
+	background: var(--sso-disabled-bg);
+	color: var(--sso-ink-disabled);
+	box-shadow: none;
+	transform: none;
+}
+
+.sso-btn--ghost {
+	border-color: var(--sso-border-strong);
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.sso-btn--ghost:hover {
+	border-color: var(--sso-accent-border);
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+.sso-btn--ghost:active {
+	background: var(--sso-accent-soft-2);
+}
+
+.sso-btn--danger {
+	background: var(--sso-danger);
+	color: #ffffff;
+}
+
+.sso-btn--danger:hover {
+	background: var(--sso-danger-hover);
+	color: #ffffff;
+}
+
+.sso-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--sso-icon-btn);
+	height: var(--sso-icon-btn);
+	padding: 0;
+	border: 1px solid var(--sso-border);
+	border-radius: var(--sso-r-sm);
+	background: var(--sso-surface);
+	color: var(--sso-ink-2);
+	cursor: pointer;
+	transition:
+		background-color var(--sso-dur-fast) var(--sso-ease),
+		border-color var(--sso-dur-fast) var(--sso-ease),
+		color var(--sso-dur-fast) var(--sso-ease);
+}
+
+.sso-icon-btn:hover {
+	border-color: var(--sso-border-strong);
+	background: var(--sso-surface-3);
+	color: var(--sso-ink);
+}
+
+.sso-icon-btn:active {
+	background: var(--sso-accent-soft);
+}
+
+.sso-icon-btn:disabled {
+	background: var(--sso-disabled-bg);
+	color: var(--sso-ink-disabled);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PrimeReact harmonisation (lara-light-indigo → SSO tokens)
+═══════════════════════════════════════════════════════════════════════════ */
+.p-component,
+.p-inputtext,
+.p-link {
+	font-family: var(--sso-font-body);
+}
+
+/* Buttons */
+.p-button {
+	border-color: var(--sso-accent);
+	border-radius: var(--sso-r-sm);
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+	font-weight: 600;
+	transition:
+		background-color var(--sso-dur-fast) var(--sso-ease),
+		border-color var(--sso-dur-fast) var(--sso-ease),
+		color var(--sso-dur-fast) var(--sso-ease),
+		box-shadow var(--sso-dur-fast) var(--sso-ease);
+}
+
+.p-button:not(:disabled):hover,
+.p-button:enabled:hover {
+	border-color: var(--sso-accent-hover);
+	background: var(--sso-accent-hover);
+	color: var(--sso-accent-ink);
+}
+
+.p-button:not(:disabled):active,
+.p-button:enabled:active {
+	border-color: var(--sso-accent-press);
+	background: var(--sso-accent-press);
+}
+
+.p-button:focus,
+.p-button:focus-visible {
+	box-shadow: var(--sso-focus-ring);
+}
+
+.p-button:disabled,
+.p-button.p-disabled {
+	border-color: var(--sso-disabled-bg);
+	background: var(--sso-disabled-bg);
+	color: var(--sso-ink-disabled);
+	opacity: 1;
+}
+
+.p-button.p-button-outlined,
+.p-button.p-button-text {
+	background: transparent;
+	color: var(--sso-accent-text);
+}
+
+.p-button.p-button-outlined {
+	border-color: var(--sso-border-strong);
+}
+
+.p-button.p-button-text {
+	border-color: transparent;
+}
+
+.p-button.p-button-outlined:enabled:hover,
+.p-button.p-button-text:enabled:hover {
+	border-color: var(--sso-accent-border);
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+.p-button.p-button-secondary,
+.p-button.p-button-secondary:enabled:hover {
+	border-color: var(--sso-border-strong);
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.p-button.p-button-secondary:enabled:hover {
+	background: var(--sso-surface-3);
+}
+
+.p-button.p-button-danger {
+	border-color: var(--sso-danger);
+	background: var(--sso-danger);
+	color: #ffffff;
+}
+
+.p-button.p-button-danger:enabled:hover {
+	border-color: var(--sso-danger-hover);
+	background: var(--sso-danger-hover);
+}
+
+.p-button.p-button-success {
+	border-color: var(--sso-success);
+	background: var(--sso-success);
+	color: #ffffff;
+}
+
+/* Inputs */
+.p-inputtext,
+.p-dropdown,
+.p-multiselect,
+.p-calendar .p-inputtext,
+.p-inputnumber-input,
+.p-inputtextarea {
+	border: 1px solid var(--sso-field-border);
+	border-radius: var(--sso-r-sm);
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+	transition:
+		border-color var(--sso-dur-fast) var(--sso-ease),
+		box-shadow var(--sso-dur-fast) var(--sso-ease);
+}
+
+.p-inputtext::placeholder {
+	color: var(--sso-ink-3);
+}
+
+.p-inputtext:enabled:hover,
+.p-dropdown:not(.p-disabled):hover,
+.p-multiselect:not(.p-disabled):hover {
+	border-color: var(--sso-ink-3);
+}
+
+.p-inputtext:enabled:focus,
+.p-dropdown:not(.p-disabled).p-focus,
+.p-multiselect:not(.p-disabled).p-focus {
+	border-color: var(--sso-accent);
+	box-shadow: var(--sso-focus-ring);
+	outline: none;
+}
+
+.p-inputtext:disabled,
+.p-disabled .p-inputtext {
+	background: var(--sso-disabled-bg);
+	color: var(--sso-ink-disabled);
+	opacity: 1;
+}
+
+.p-dropdown .p-dropdown-label,
+.p-multiselect .p-multiselect-label {
+	color: var(--sso-ink);
+}
+
+.p-dropdown .p-dropdown-label.p-placeholder,
+.p-multiselect .p-multiselect-label.p-placeholder {
+	color: var(--sso-ink-3);
+}
+
+.p-dropdown .p-dropdown-trigger,
+.p-multiselect .p-multiselect-trigger {
+	color: var(--sso-ink-3);
+}
+
+/* Overlay panels & lists */
+.p-dropdown-panel,
+.p-multiselect-panel,
+.p-overlaypanel,
+.p-autocomplete-panel,
+.p-datepicker:not(.p-datepicker-inline),
+.p-menu,
+.p-tieredmenu,
+.p-contextmenu {
+	border: 1px solid var(--sso-border);
+	border-radius: var(--sso-r-md);
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+	box-shadow: var(--sso-shadow-lg);
+}
+
+.p-dropdown-panel .p-dropdown-header,
+.p-multiselect-panel .p-multiselect-header {
+	border-bottom: 1px solid var(--sso-border);
+	background: var(--sso-surface-2);
+	color: var(--sso-ink);
+}
+
+.p-dropdown-panel .p-dropdown-items .p-dropdown-item,
+.p-multiselect-panel .p-multiselect-items .p-multiselect-item,
+.p-menu .p-menuitem-link,
+.p-autocomplete-panel .p-autocomplete-items .p-autocomplete-item {
+	color: var(--sso-ink);
+}
+
+.p-dropdown-panel .p-dropdown-items .p-dropdown-item:not(.p-highlight):not(.p-disabled):hover,
+.p-multiselect-panel .p-multiselect-items .p-multiselect-item:not(.p-highlight):not(.p-disabled):hover,
+.p-autocomplete-panel .p-autocomplete-items .p-autocomplete-item:hover,
+.p-menu .p-menuitem-link:not(.p-disabled):hover {
+	background: var(--sso-surface-3);
+	color: var(--sso-ink);
+}
+
+.p-dropdown-panel .p-dropdown-items .p-dropdown-item.p-highlight,
+.p-multiselect-panel .p-multiselect-items .p-multiselect-item.p-highlight,
+.p-listbox .p-listbox-list .p-listbox-item.p-highlight,
+.p-selectbutton .p-button.p-highlight {
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+/* Checkbox / radio / switch */
+.p-checkbox .p-checkbox-box,
+.p-radiobutton .p-radiobutton-box {
+	border: 1.5px solid var(--sso-field-border);
+	background: var(--sso-surface);
+}
+
+.p-checkbox.p-highlight .p-checkbox-box,
+.p-checkbox .p-checkbox-box.p-highlight,
+.p-radiobutton.p-highlight .p-radiobutton-box,
+.p-radiobutton .p-radiobutton-box.p-highlight {
+	border-color: var(--sso-accent);
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+}
+
+.p-checkbox:not(.p-disabled):has(.p-checkbox-input:hover) .p-checkbox-box,
+.p-radiobutton:not(.p-disabled):has(.p-radiobutton-input:hover) .p-radiobutton-box {
+	border-color: var(--sso-accent);
+}
+
+.p-checkbox:not(.p-disabled):has(.p-checkbox-input:focus-visible) .p-checkbox-box,
+.p-radiobutton:not(.p-disabled):has(.p-radiobutton-input:focus-visible) .p-radiobutton-box {
+	box-shadow: var(--sso-focus-ring);
+}
+
+.p-inputswitch.p-highlight .p-inputswitch-slider,
+.p-inputswitch.p-inputswitch-checked .p-inputswitch-slider {
+	background: var(--sso-accent);
+}
+
+/* Dialogs */
+.p-dialog-mask.p-component-overlay {
+	background: var(--sso-overlay);
+	backdrop-filter: blur(3px);
+}
+
+.p-dialog {
+	border: 1px solid var(--sso-border);
+	border-radius: var(--sso-r-lg);
+	box-shadow: var(--sso-shadow-lg);
+	overflow: hidden;
+}
+
+.p-dialog .p-dialog-header,
+.p-dialog .p-dialog-content,
+.p-dialog .p-dialog-footer {
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.p-dialog .p-dialog-header {
+	padding: var(--sso-s-5) var(--sso-s-6);
+	border-bottom: 1px solid var(--sso-border);
+}
+
+.p-dialog .p-dialog-header .p-dialog-title {
+	font-family: var(--sso-font-display);
+	font-size: var(--sso-text-lg);
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.p-dialog .p-dialog-content {
+	padding: var(--sso-s-6);
+}
+
+.p-dialog .p-dialog-footer {
+	padding: var(--sso-s-4) var(--sso-s-6);
+	border-top: 1px solid var(--sso-border);
+}
+
+.p-dialog .p-dialog-header .p-dialog-header-icon {
+	width: var(--sso-control-h-sm);
+	height: var(--sso-control-h-sm);
+	border-radius: var(--sso-r-sm);
+	color: var(--sso-ink-3);
+}
+
+.p-dialog .p-dialog-header .p-dialog-header-icon:enabled:hover {
+	background: var(--sso-surface-3);
+	color: var(--sso-ink);
+}
+
+.p-dialog .p-dialog-header .p-dialog-header-icon:focus-visible {
+	box-shadow: var(--sso-focus-ring);
+}
+
+/* Data tables */
+.p-datatable .p-datatable-header,
+.p-datatable .p-datatable-footer {
+	border-color: var(--sso-border);
+	background: var(--sso-surface-2);
+	color: var(--sso-ink);
+}
+
+.p-datatable .p-datatable-thead > tr > th {
+	border-color: var(--sso-border);
+	background: var(--sso-surface-2);
+	color: var(--sso-ink-2);
+	font-size: var(--sso-text-sm);
+	font-weight: 600;
+	letter-spacing: 0.01em;
+}
+
+.p-datatable .p-datatable-tbody > tr {
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+	transition: background-color var(--sso-dur-fast) var(--sso-ease);
+}
+
+.p-datatable .p-datatable-tbody > tr > td {
+	border-color: var(--sso-border);
+}
+
+.p-datatable.p-datatable-hoverable-rows .p-datatable-tbody > tr:not(.p-highlight):hover,
+.p-datatable .p-datatable-tbody > tr.p-selectable-row:not(.p-highlight):hover {
+	background: var(--sso-surface-3);
+	color: var(--sso-ink);
+}
+
+.p-datatable.p-datatable-striped .p-datatable-tbody > tr:nth-child(even) {
+	background: var(--sso-surface-2);
+}
+
+.p-datatable .p-sortable-column.p-highlight,
+.p-datatable .p-sortable-column.p-highlight .p-sortable-column-icon {
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+.p-paginator {
+	border-color: var(--sso-border);
+	background: var(--sso-surface);
+	color: var(--sso-ink-2);
+}
+
+.p-paginator .p-paginator-pages .p-paginator-page,
+.p-paginator .p-paginator-first,
+.p-paginator .p-paginator-prev,
+.p-paginator .p-paginator-next,
+.p-paginator .p-paginator-last {
+	border-radius: var(--sso-r-sm);
+	color: var(--sso-ink-2);
+}
+
+.p-paginator .p-paginator-pages .p-paginator-page.p-highlight {
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+/* Tabs */
+.p-tabview .p-tabview-nav {
+	border-color: var(--sso-border);
+	background: transparent;
+}
+
+.p-tabview .p-tabview-nav li .p-tabview-nav-link {
+	border-color: transparent;
+	background: transparent;
+	color: var(--sso-ink-3);
+}
+
+.p-tabview .p-tabview-nav li.p-highlight .p-tabview-nav-link {
+	border-color: var(--sso-accent);
+	color: var(--sso-accent-text);
+}
+
+.p-tabview .p-tabview-panels {
+	background: transparent;
+	color: var(--sso-ink);
+}
+
+/* Toast, tags, badges, progress */
+.p-toast .p-toast-message {
+	border-radius: var(--sso-r-md);
+	box-shadow: var(--sso-shadow-lg);
+}
+
+.p-tag {
+	border-radius: var(--sso-r-pill);
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+	font-weight: 600;
+}
+
+.p-badge {
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+}
+
+.p-progressbar {
+	background: var(--sso-surface-3);
+}
+
+.p-progressbar .p-progressbar-value {
+	background: var(--sso-accent);
+}
+
+.p-progress-spinner-circle {
+	stroke: var(--sso-accent) !important;
+	animation: p-progress-spinner-dash 1.5s ease-in-out infinite;
+}
+
+/* Calendar / date picker */
+.p-datepicker {
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.p-datepicker .p-datepicker-header {
+	border-color: var(--sso-border);
+	background: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.p-datepicker table td > span.p-highlight {
+	background: var(--sso-accent);
+	color: var(--sso-accent-ink);
+}
+
+.p-datepicker table td.p-datepicker-today > span {
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Bootstrap harmonisation
+═══════════════════════════════════════════════════════════════════════════ */
+.btn-primary {
+	--bs-btn-bg: var(--sso-accent);
+	--bs-btn-border-color: var(--sso-accent);
+	--bs-btn-color: var(--sso-accent-ink);
+	--bs-btn-hover-bg: var(--sso-accent-hover);
+	--bs-btn-hover-border-color: var(--sso-accent-hover);
+	--bs-btn-hover-color: var(--sso-accent-ink);
+	--bs-btn-active-bg: var(--sso-accent-press);
+	--bs-btn-active-border-color: var(--sso-accent-press);
+	--bs-btn-disabled-bg: var(--sso-disabled-bg);
+	--bs-btn-disabled-border-color: var(--sso-disabled-bg);
+	--bs-btn-disabled-color: var(--sso-ink-disabled);
+	--bs-btn-disabled-opacity: 1;
+}
+
+.form-control,
+.form-select {
+	border-color: var(--sso-field-border);
+	background-color: var(--sso-surface);
+	color: var(--sso-ink);
+}
+
+.form-control:focus,
+.form-select:focus {
+	border-color: var(--sso-accent);
+	background-color: var(--sso-surface);
+	color: var(--sso-ink);
+	box-shadow: var(--sso-focus-ring);
+}
+
+.form-check-input:checked {
+	border-color: var(--sso-accent);
+	background-color: var(--sso-accent);
+}
+
+.form-check-input:focus {
+	border-color: var(--sso-accent);
+	box-shadow: var(--sso-focus-ring);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Motion preferences
+═══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}
