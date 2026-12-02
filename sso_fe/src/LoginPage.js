@@ -4,10 +4,6 @@ import { jwtDecode as jwt_decode } from "jwt-decode";
 import { useNavigate, Link } from "react-router-dom";
 import GILogo from "./staticFiles/GILogo.png";
 import SSOBack from "./staticFiles/SSO_back.png";
-import "bootstrap/dist/css/bootstrap.min.css";
-import "primereact/resources/themes/lara-light-indigo/theme.css";
-import "primereact/resources/primereact.min.css";
-import "primeicons/primeicons.css";
 import "./LoginPage.css";
 
 const SSO_API = "https://sso.erldc.in:5000";

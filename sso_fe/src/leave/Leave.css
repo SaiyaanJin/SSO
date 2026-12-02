@@ -1,94 +1,60 @@
-/* Leave Management module — World-Class UI Redesign
-   Features translucent glassmorphic surfaces, dynamic ambient radial lights,
-   modern HSL gradients, micro-interactions, responsive typography, and crisp animations. */
+/* Leave Management — built on the portal design system (src/styles/design-system.css). */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
+/* Leave tokens alias the portal design system (src/styles/design-system.css). */
 :root {
-	--lv-font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--lv-font-family: var(--sso-font-body);
 
-	/* Color Tokens */
-	--lv-bg: #f8fafc;
-	--lv-surface: #ffffff;
-	--lv-surface-glass: rgba(255, 255, 255, 0.85);
-	--lv-surface-glass-hover: rgba(255, 255, 255, 0.95);
-	--lv-surface-alt: #f1f5f9;
-	--lv-border: rgba(148, 163, 184, 0.2);
-	--lv-border-bright: rgba(13, 148, 136, 0.35);
+	--lv-bg: var(--sso-bg);
+	--lv-surface: var(--sso-surface);
+	--lv-surface-glass: var(--sso-surface);
+	--lv-surface-glass-hover: var(--sso-surface-2);
+	--lv-surface-alt: var(--sso-surface-2);
+	--lv-border: var(--sso-border);
+	--lv-border-bright: var(--sso-accent-border);
 
-	--lv-text: #0f172a;
-	--lv-text-muted: #475569;
-	--lv-text-faint: #64748b;
+	--lv-text: var(--sso-ink);
+	--lv-text-muted: var(--sso-ink-2);
+	--lv-text-faint: var(--sso-ink-3);
 
-	/* Accent Color Palette */
-	--lv-teal: #0d9488;
-	--lv-teal-bright: #14b8a6;
-	--lv-teal-dark: #0f766e;
-	--lv-cyan: #06b6d4;
-	--lv-sky: #0284c7;
-	--lv-sky-bright: #38bdf8;
-	--lv-indigo: #4f46e5;
-	--lv-indigo-bright: #6366f1;
-	--lv-amber: #d97706;
-	--lv-amber-bright: #f59e0b;
-	--lv-rose: #e11d48;
-	--lv-rose-bright: #f43f5e;
-	--lv-red: #dc2626;
-	--lv-red-bright: #ef4444;
-	--lv-green: #15803d;
-	--lv-green-bright: #10b981;
+	--lv-teal: var(--sso-accent);
+	--lv-teal-bright: var(--sso-accent-hover);
+	--lv-teal-dark: var(--sso-accent-hover);
+	--lv-cyan: var(--sso-accent);
+	--lv-sky: var(--sso-info);
+	--lv-sky-bright: var(--sso-info);
+	--lv-indigo: var(--sso-hue-indigo);
+	--lv-indigo-bright: var(--sso-hue-indigo);
+	--lv-amber: var(--sso-warning);
+	--lv-amber-bright: var(--sso-warning);
+	--lv-rose: var(--sso-danger);
+	--lv-rose-bright: var(--sso-danger);
+	--lv-red: var(--sso-danger);
+	--lv-red-bright: var(--sso-danger);
+	--lv-green: var(--sso-success);
+	--lv-green-bright: var(--sso-success);
 
-	/* Gradients */
-	--lv-grad-primary: linear-gradient(135deg, #0d9488 0%, #06b6d4 100%);
-	--lv-grad-success: linear-gradient(135deg, #10b981 0%, #059669 100%);
-	--lv-grad-danger: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-	--lv-grad-warning: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-	--lv-grad-indigo: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-	--lv-grad-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.6) 100%);
+	/* Former gradients collapse to flat, meaningful fills */
+	--lv-grad-primary: var(--sso-accent);
+	--lv-grad-success: var(--sso-success);
+	--lv-grad-danger: var(--sso-danger);
+	--lv-grad-warning: var(--sso-warning);
+	--lv-grad-indigo: var(--sso-hue-indigo);
+	--lv-grad-glass: var(--sso-surface);
 
-	/* Shadows */
-	--lv-shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.02);
-	--lv-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(13, 148, 136, 0.05);
-	--lv-shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.12), 0 8px 20px rgba(13, 148, 136, 0.08);
+	--lv-shadow-sm: var(--sso-shadow-xs);
+	--lv-shadow: var(--sso-shadow-sm);
+	--lv-shadow-lg: var(--sso-shadow-md);
 
-	/* Radius */
-	--lv-radius: 18px;
-	--lv-radius-sm: 12px;
-	--lv-radius-xs: 8px;
+	--lv-radius: var(--sso-r-lg);
+	--lv-radius-sm: var(--sso-r-md);
+	--lv-radius-xs: var(--sso-r-sm);
 
-	/* Tints */
-	--lv-teal-soft: rgba(13, 148, 136, 0.12);
-	--lv-teal-tint: rgba(13, 148, 136, 0.06);
+	--lv-teal-soft: var(--sso-accent-soft-2);
+	--lv-teal-tint: var(--sso-accent-soft);
 
-	/* Easing Functions */
-	--lv-ease: cubic-bezier(0.16, 1, 0.3, 1);
-	--lv-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-html[data-theme="dark"] {
-	--lv-bg: #090d16;
-	--lv-surface: #101827;
-	--lv-surface-glass: rgba(16, 24, 39, 0.85);
-	--lv-surface-glass-hover: rgba(22, 32, 51, 0.95);
-	--lv-surface-alt: #0c1421;
-	--lv-border: rgba(148, 163, 184, 0.14);
-	--lv-border-bright: rgba(45, 212, 191, 0.3);
-
-	--lv-text: #f8fafc;
-	--lv-text-muted: #cbd5e1;
-	--lv-text-faint: #64748b;
-
-	--lv-teal: #14b8a6;
-	--lv-teal-bright: #2dd4bf;
-	--lv-cyan: #22d3ee;
-
-	--lv-grad-glass: linear-gradient(135deg, rgba(22, 32, 51, 0.9) 0%, rgba(16, 24, 39, 0.7) 100%);
-	--lv-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.25);
-	--lv-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-	--lv-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
-
-	--lv-teal-soft: rgba(45, 212, 191, 0.16);
-	--lv-teal-tint: rgba(45, 212, 191, 0.08);
+	--lv-ease: var(--sso-ease);
+	--lv-ease-bounce: var(--sso-ease);
 }
 
 /* -- Global Keyframe Animations ------------------------------------------------ */
@@ -135,20 +101,12 @@ html[data-theme="dark"] {
 	gap: 24px;
 	color: var(--lv-text);
 	position: relative;
-	background:
-		radial-gradient(circle at 8% 6%, rgba(13, 148, 136, 0.12), transparent 35%),
-		radial-gradient(circle at 92% 10%, rgba(99, 102, 241, 0.12), transparent 38%),
-		radial-gradient(circle at 50% 85%, rgba(244, 63, 94, 0.08), transparent 45%),
-		linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+	background: var(--lv-bg);
 	animation: lv-fade-in-up 400ms var(--lv-ease) forwards;
 }
 
 html[data-theme="dark"] .lv-page {
-	background:
-		radial-gradient(circle at 8% 6%, rgba(45, 212, 191, 0.12), transparent 35%),
-		radial-gradient(circle at 92% 10%, rgba(99, 102, 241, 0.15), transparent 38%),
-		radial-gradient(circle at 50% 85%, rgba(244, 63, 94, 0.09), transparent 45%),
-		linear-gradient(180deg, #090d16 0%, #0f172a 100%);
+	background: var(--lv-bg);
 }
 
 /* -- Header ------------------------------------------------------ */
@@ -191,7 +149,7 @@ html[data-theme="dark"] .lv-page {
 	height: 48px;
 	border-radius: var(--lv-radius-sm);
 	background: var(--lv-grad-primary);
-	color: #ffffff;
+	color: var(--sso-accent-ink);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -204,10 +162,8 @@ html[data-theme="dark"] .lv-page {
 	font-size: 1.65rem;
 	font-weight: 800;
 	letter-spacing: -0.025em;
-	background: linear-gradient(135deg, var(--lv-text) 30%, var(--lv-teal) 100%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
+	font-family: var(--sso-font-display);
+	color: var(--lv-text);
 }
 
 .lv-header p {
@@ -425,7 +381,7 @@ html[data-theme="dark"] .lv-tab:hover { background: rgba(255, 255, 255, 0.08); }
 
 .lv-btn--primary {
 	background: var(--lv-grad-primary);
-	color: #ffffff;
+	color: var(--sso-accent-ink);
 	box-shadow: 0 8px 22px rgba(13, 148, 136, 0.35);
 }
 .lv-btn--primary:not(:disabled):hover {
@@ -772,7 +728,7 @@ html[data-theme="dark"] .lv-day-count {
 .lv-daypicker__day--range-start,
 .lv-daypicker__day--range-end {
 	background: var(--lv-grad-primary) !important;
-	color: #ffffff !important;
+	color: var(--sso-accent-ink) !important;
 	font-weight: 800;
 	box-shadow: 0 4px 12px rgba(13, 148, 136, 0.35);
 }
@@ -1059,7 +1015,7 @@ html[data-theme="dark"] .lv-alert--error { background: rgba(244, 63, 94, 0.16); 
 .lv-calendar-cell--today { background: var(--lv-teal-tint); }
 .lv-calendar-cell__date { font-size: 0.78rem; font-weight: 800; padding: 2px 6px; color: var(--lv-text-muted); }
 .lv-calendar-cell--today .lv-calendar-cell__date {
-	color: #ffffff; background: var(--lv-grad-primary); border-radius: 6px;
+	color: var(--sso-accent-ink); background: var(--lv-grad-primary); border-radius: 6px;
 	width: fit-content; box-shadow: 0 2px 6px rgba(13, 148, 136, 0.4);
 }
 
@@ -1253,7 +1209,7 @@ html[data-theme="dark"] .lv-priority-badge--p2 {
 
 .lv-radio-pill--active {
 	background: var(--lv-grad-primary) !important;
-	color: #ffffff !important;
+	color: var(--sso-accent-ink) !important;
 	border-color: transparent !important;
 	box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35);
 }
@@ -1458,7 +1414,7 @@ html[data-theme="dark"] .lv-priority-badge--p2 {
 }
 
 .lv-org-card__header {
-	background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+	background: var(--sso-info);
 	color: #ffffff;
 	padding: 12px 16px;
 	text-align: center;
@@ -1540,7 +1496,7 @@ html[data-theme="dark"] .lv-priority-badge--p2 {
 }
 
 .lv-org-card--critical .lv-org-card__header {
-	background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
+	background: var(--sso-danger) !important;
 }
 
 .lv-org-card--warning {
@@ -1549,7 +1505,7 @@ html[data-theme="dark"] .lv-priority-badge--p2 {
 }
 
 .lv-org-card--warning .lv-org-card__header {
-	background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+	background: var(--sso-warning) !important;
 }
 
 .lv-org-connector-line {
