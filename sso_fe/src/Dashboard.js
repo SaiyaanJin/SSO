@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState, useRef } from "react"
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import AppCard from "./AppCard.js";
-import { Button } from "primereact/button";
+import MenuButton from "./components/MenuButton.js";
+import { ThemeToggle } from "./components/ThemeContext.js";
 import { FilterMatchMode } from "primereact/api";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
@@ -13,6 +14,7 @@ import { jwtDecode as jwt_decode } from "jwt-decode";
 import GILogo from "./staticFiles/GILogo.png";
 import "./cssFiles/ButtonDemo.css";
 import "./Dashboard.css";
+import NightSky from "./components/NightSky.js";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import hrdEmployeeData from "./hrdEmployeeData.json";
@@ -312,8 +314,7 @@ const SESSION_WARNING_THRESHOLD = 5 * 60; // show warning when <5 min remain
 export default function Dashboard() {
 	const navigate = useNavigate();
 	const [query, setQuery] = useState("");
-	const [isFabOpen, setIsFabOpen] = useState(false);
-	const [activeCategory, setActiveCategory] = useState("All");
+		const [activeCategory, setActiveCategory] = useState("All");
 	const [isCheckingSession, setIsCheckingSession] = useState(true);
 	const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
 	const [userDepartment, setUserDepartment] = useState(null);
@@ -733,7 +734,7 @@ export default function Dashboard() {
 
 	// A single cohesive, muted tonal family (no rainbow) — flat colors, not gradients, for a calmer, more professional directory.
 	const getAvatarStyle = useCallback((name) => {
-		const tones = ["#0f766e", "#0d9488", "#0e7490", "#155e75", "#334155", "#475569"];
+		const tones = ["#1f4fd1", "#1a41ae", "#2b5fd9", "#12318a", "#334a7d", "#475569"];
 		if (!name) return { background: tones[0] };
 		let hash = 0;
 		for (let i = 0; i < name.length; i++) {
@@ -1355,6 +1356,30 @@ export default function Dashboard() {
 		[remainingSessionSeconds]
 	);
 
+	// Recomputed only when the hour changes; the clock ticks every second.
+	const currentHour = now.getHours();
+	const greeting = useMemo(() => {
+		if (currentHour >= 5 && currentHour < 12) return { text: "Good Morning", icon: "pi-sun", tone: "morning" };
+		if (currentHour >= 12 && currentHour < 17) return { text: "Good Afternoon", icon: "pi-sun", tone: "afternoon" };
+		if (currentHour >= 17 && currentHour < 21) return { text: "Good Evening", icon: "pi-cloud", tone: "evening" };
+		return { text: "Good Night", icon: "pi-moon", tone: "night" };
+	}, [currentHour]);
+
+	const searchRef = useRef(null);
+
+	// Ctrl/Cmd + K focuses the application search from anywhere on the page
+	useEffect(() => {
+		const onKey = (event) => {
+			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+				event.preventDefault();
+				searchRef.current?.focus();
+				searchRef.current?.select();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
 	if (isCheckingSession) {
 		return (
 			<main className="dashboard-shell dashboard-shell--loading">
@@ -1367,197 +1392,245 @@ export default function Dashboard() {
 		);
 	}
 
+	const isIT = userDepartment === "Information Technology (IT)";
+	const displayName = typeof userName === "string" && userName ? userName : "";
+	const pwdExpiringSoon = Boolean(
+		pwdExpiry && !pwdExpiry.never_expires && pwdExpiry.days_remaining !== null && pwdExpiry.days_remaining <= 7
+	);
+	const openQuickLink = (url) => window.open(url, "_blank", "noopener,noreferrer");
+
+	const workspaceTools = [
+		{ key: "directory", title: "Employee Directory", sub: "Find colleagues & contacts", icon: "pi pi-address-book", tone: "blue", onClick: fetchEmpData },
+		{ key: "rooms", title: "Conference Rooms", sub: "Check & reserve rooms", icon: "pi pi-calendar", tone: "violet", onClick: () => navigate("/conference-rooms") },
+		{ key: "leave", title: "Leave Management", sub: "Apply, track & approve", icon: "pi pi-calendar-plus", tone: "green", onClick: () => navigate("/leave") },
+		{ key: "circulars", title: "Circulars & HR", sub: "Policies and documents", icon: "pi pi-file-pdf", tone: "amber", onClick: () => navigate("/circulars") },
+	];
+
 	return (
 		<main className="dashboard-shell">
-			<nav className="dashboard-nav" aria-label="Portal navigation">
-				<div className="dashboard-nav__brand">
-					<img src={GILogo} alt="Grid India" />
-					<span>ERLDC SSO</span>
+			<a href="#applications" className="sso-skip-link">Skip to applications</a>
+
+			{/* ── Hero ─────────────────────────────────────────────────── */}
+			<header className="dx-hero">
+				<div className="dx-hero__bg" aria-hidden="true">
+					<div className="dx-hero__art" />
+					<div className="dx-hero__veil" />
+					<NightSky stars={60} shooting={2} sparks={0} fireflies={14} />
 				</div>
-				<div className="dashboard-nav__actions">
-					{userDepartment === "Information Technology (IT)" && (
-						<button
-							type="button"
-							className="nav-dir-btn nav-admin-btn"
-							onClick={() => navigate("/admin")}
-						>
-							<i className="pi pi-shield" aria-hidden="true" />
-							<span>Admin Console</span>
-						</button>
-					)}
 
-					<button
-						type="button"
-						className="nav-dir-btn"
-						onClick={fetchEmpData}
-					>
-						<i className="pi pi-address-book" aria-hidden="true" />
-						<span>Employee Directory</span>
-					</button>
+				<nav className="dx-topbar" aria-label="Portal navigation">
+					<div className="dx-brand">
+						<span className="dx-brand__logo">
+							<img src={GILogo} alt="Grid India" />
+						</span>
+						<span className="dx-brand__divider" aria-hidden="true" />
+						<span className="dx-brand__text">
+							<strong>ERLDC</strong>
+							<span>Eastern Regional Load Dispatch Centre</span>
+						</span>
+					</div>
 
-					<button
-						type="button"
-						className="nav-dir-btn"
-						onClick={() => navigate("/conference-rooms")}
-					>
-						<i className="pi pi-calendar" aria-hidden="true" />
-						<span>Conference Rooms</span>
-					</button>
-
-					<button
-						type="button"
-						className="nav-dir-btn"
-						onClick={() => navigate("/leave")}
-						title="IT Department Leave Management"
-					>
-						<i className="pi pi-calendar-plus" aria-hidden="true" />
-						<span>Leave Management</span>
-					</button>
-
-					<button
-						type="button"
-						className="nav-dir-btn nav-changepwd-btn"
-						onClick={() => navigate("/reset-password")}
-						title="Change your Active Directory password via OTP"
-					>
-						<i className="pi pi-key" aria-hidden="true" />
-						<span>Change Password</span>
-						{pwdExpiry && !pwdExpiry.never_expires && pwdExpiry.days_remaining !== null && pwdExpiry.days_remaining <= 7 && (
-							<span className="nav-changepwd-badge">{pwdExpiry.days_remaining}d</span>
-						)}
-					</button>
-
-					{/* <a href="#applications">Applications</a>
-					<a href="#quick-links">Quick Links</a> */}
-					<Button
-						className="dashboard-logout dashboard-logout--nav"
-						icon="pi pi-sign-out"
-						label="Logout"
-						aria-label="Logout"
-						onClick={onClickLogout}
-					/>
-				</div>
-			</nav>
-
-			<section className="dashboard-hero">
-				<div className="dashboard-hero__content">
-					<div className="dashboard-brand">
-						<img src={GILogo} alt="Grid India" className="dashboard-brand__logo" />
-						<div>
-							<p className="dashboard-brand__eyebrow">ERLDC, Grid India</p>
-							<h1>
-								{typeof userName === "string" && userName
-									? `Welcome, ${userName} (${currentUserId})`
-									: "Welcome to ERLDC Intranet"}
-							</h1>
-							{siteVisits !== null && (
-								<div className="dashboard-visit-counter" aria-label="Site visit counter">
-									<i className="pi pi-eye" aria-hidden="true" />
-									<span className="dashboard-visit-counter__num">
-										{(displayedVisits ?? siteVisits).toLocaleString("en-IN")}
-									</span>
-									<span>Site Visits</span>
-								</div>
+					<div className="dx-topbar__actions">
+						<MenuButton
+							buttonClassName="dx-glass-btn"
+							ariaLabel="Quick links"
+							panelClassName="dx-panel dx-panel--links"
+							label={(
+								<>
+									<i className="pi pi-th-large" aria-hidden="true" />
+									<span className="dx-glass-btn__label">Quick Links</span>
+									<i className="pi pi-chevron-down dx-chev" aria-hidden="true" />
+								</>
 							)}
-							<p className="dashboard-brand__copy">
-								A secure launchpad for control room, metering, analytics, HRD,
-								and stakeholder service applications.
-							</p>
+						>
+							{(close) => (
+								<>
+									<div className="dx-panel__head">
+										<strong>Quick Links</strong>
+										<span>{allQuickLinks.length + floatingQuickLinks.length} portals</span>
+									</div>
+									<div className="dx-panel__scroll">
+										<p className="dx-panel__group">Grid-India</p>
+										<ul className="dx-link-list">
+											{allQuickLinks.map((link) => (
+												<li key={link.label} className={`dx-link dx-tone--${link.tone}`}>
+													<button
+														type="button"
+														className="dx-link__main"
+														onClick={() => { close(); openQuickLink(link.url); }}
+													>
+														<span className="dx-link__icon"><i className={link.icon} aria-hidden="true" /></span>
+														<span className="dx-link__label">{link.label}</span>
+														<i className="pi pi-arrow-up-right dx-link__arrow" aria-hidden="true" />
+													</button>
+													{isIT && (
+														<span className="dx-link__admin">
+															<button
+																type="button"
+																className="dx-link__admin-btn"
+																title="Edit quick link"
+																aria-label={`Edit ${link.label}`}
+																onClick={() => { close(); handleStartEditQuickLink(link); }}
+															>
+																<i className="pi pi-pencil" aria-hidden="true" />
+															</button>
+															<button
+																type="button"
+																className="dx-link__admin-btn dx-link__admin-btn--danger"
+																title="Delete quick link"
+																aria-label={`Delete ${link.label}`}
+																onClick={() => { close(); handleDeleteQuickLink(link); }}
+															>
+																<i className="pi pi-trash" aria-hidden="true" />
+															</button>
+														</span>
+													)}
+												</li>
+											))}
+										</ul>
+										{isIT && (
+											<button
+												type="button"
+												className="dx-link-add"
+												onClick={() => { close(); setShowAddQuickLinkDialog(true); }}
+											>
+												<i className="pi pi-plus" aria-hidden="true" /> Add quick link
+											</button>
+										)}
+
+										<p className="dx-panel__group">External portals</p>
+										<ul className="dx-link-list">
+											{floatingQuickLinks.map((portal) => (
+												<li key={portal.label} className={`dx-link dx-tone--${portal.tone}`}>
+													<a
+														href={portal.url}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="dx-link__main"
+														onClick={close}
+													>
+														<span className="dx-link__icon"><i className={portal.icon} aria-hidden="true" /></span>
+														<span className="dx-link__label">
+															{portal.label}
+															{portal.shortDesc && <small>{portal.shortDesc}</small>}
+														</span>
+														<i className="pi pi-arrow-up-right dx-link__arrow" aria-hidden="true" />
+													</a>
+												</li>
+											))}
+										</ul>
+									</div>
+								</>
+							)}
+						</MenuButton>
+
+						<MenuButton
+							buttonClassName="dx-glass-btn dx-user-btn"
+							ariaLabel="Account menu"
+							panelClassName="dx-panel dx-panel--user"
+							label={(
+								<>
+									<span className="dx-avatar">{getInitials(displayName || currentUserId)}</span>
+									<span className="dx-glass-btn__label">{displayName || currentUserId}</span>
+									{pwdExpiringSoon && <span className="dx-alert-dot" aria-hidden="true" />}
+									<i className="pi pi-chevron-down dx-chev" aria-hidden="true" />
+								</>
+							)}
+						>
+							{(close) => (
+								<>
+									<div className="dx-user-card">
+										<span className="dx-avatar dx-avatar--lg">{getInitials(displayName || currentUserId)}</span>
+										<div>
+											<strong>{displayName || "ERLDC user"}</strong>
+											<span>ID {currentUserId}{userDepartment ? ` · ${userDepartment}` : ""}</span>
+										</div>
+									</div>
+									<div className="dx-session-meter" style={{ "--p": `${sessionProgressPercent}%` }}>
+										<div>
+											<span>Session remaining</span>
+											<strong>{sessionCountdown}</strong>
+										</div>
+										<span className="dx-session-meter__bar" aria-hidden="true" />
+									</div>
+									<div className="dx-menu-list">
+										<button type="button" className="dx-menu-item" onClick={() => { close(); navigate("/reset-password"); }}>
+											<i className="pi pi-key" aria-hidden="true" />
+											<span>Change password</span>
+											{pwdExpiringSoon && <span className="dx-badge dx-badge--warn">{pwdExpiry.days_remaining}d left</span>}
+										</button>
+										{isIT && (
+											<button type="button" className="dx-menu-item" onClick={() => { close(); navigate("/admin"); }}>
+												<i className="pi pi-shield" aria-hidden="true" />
+												<span>Admin console</span>
+											</button>
+										)}
+										<span className="dx-menu-sep" aria-hidden="true" />
+										<button type="button" className="dx-menu-item dx-menu-item--danger" onClick={onClickLogout}>
+											<i className="pi pi-sign-out" aria-hidden="true" />
+											<span>Log out</span>
+										</button>
+									</div>
+								</>
+							)}
+						</MenuButton>
+
+						<ThemeToggle className="dx-glass-btn dx-glass-btn--icon" />
+					</div>
+				</nav>
+
+				<div className="dx-hero__body">
+					<div className="dx-hero__intro">
+						<p className={`dx-hero__greeting dx-hero__greeting--${greeting.tone} dx-rise`} style={{ "--d": 1 }}>
+							<span className="dx-hero__greeting-icon" key={greeting.tone} aria-hidden="true">
+								<i className={`pi ${greeting.icon}`} />
+							</span>
+							{greeting.text},
+						</p>
+						<h1 className="dx-hero__name dx-rise" style={{ "--d": 2 }}>
+							{displayName || "Welcome back"}
+							<span className="dx-wave" aria-hidden="true">👋</span>
+						</h1>
+						<p className="dx-hero__lede dx-rise" style={{ "--d": 3 }}>Welcome to the ERLDC Grid-India Portal</p>
+
+						<div className="dx-search dx-rise" style={{ "--d": 4 }} role="search">
+							<i className="pi pi-search" aria-hidden="true" />
+							<input
+								ref={searchRef}
+								type="search"
+								value={query}
+								onChange={(event) => setQuery(event.target.value)}
+								onKeyDown={(event) => { if (event.key === "Escape") setQuery(""); }}
+								placeholder="Search applications, tools or categories…"
+								aria-label="Search applications"
+							/>
+							{query ? (
+								<button type="button" className="dx-search__clear" aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+									<i className="pi pi-times" aria-hidden="true" />
+								</button>
+							) : (
+								<kbd className="dx-search__kbd">Ctrl K</kbd>
+							)}
 						</div>
 					</div>
 
-					<div className="dashboard-session">
-						<span className="dashboard-session__pill">
-							<i className="pi pi-shield" aria-hidden="true" />
-							Session secured
+					<div className="dx-hero__status dx-rise" style={{ "--d": 5 }}>
+						<span className="dx-pill">
+							<i className="pi pi-verified" aria-hidden="true" />
+							Secure · Simple · Efficient
 						</span>
-						<span className="dashboard-session__clock">
+						<span className="dx-pill dx-pill--clock">
 							<i className="pi pi-calendar" aria-hidden="true" />
-							<span>{todayDate}</span>
+							{todayDate}
 							<strong>{currentTime}</strong>
 						</span>
 					</div>
 				</div>
 
-				<div className={`dashboard-overview ${currentUserId === "00162" ? "dashboard-overview--4cols" : ""}`}>
-					<div>
-						<span>{mappedApplications.length}</span>
-						<p>Applications</p>
-					</div>
-					<div>
-						<span>{allQuickLinks.length}</span>
-						<p>Quick links</p>
-					</div>
-					<div
-						className="dashboard-overview__session-card"
-						style={{ "--session-progress": `${sessionProgressPercent}%` }}
-					>
-						<span className="dashboard-overview__countdown">
-							<i className="pi pi-hourglass" aria-hidden="true" />
-							{sessionCountdown}
-						</span>
-						<p>Session remaining</p>
-					</div>
-					{/* ── Attendance punch widget — only for user 00162 ── */}
-					{currentUserId === "00162" && (
-						<div
-							className="dashboard-overview__session-card dashboard-overview__punch-card"
-							style={{ "--session-progress": `${workCountdown && !workCountdown.done ? Math.max(0, Math.min(100, (workCountdown.remaining / 30840) * 100)) : 0}%` }}
-						>
-							<span
-								style={{ color: "black" }}
-								className={`dashboard-overview__countdown ${!punchInTime || punchInTime === "NP" || punchInTime === "ERROR" ? ""
-									: workCountdown?.done ? "dashboard-overview__countdown--done"
-										: workCountdown?.remaining < 1800 ? "dashboard-overview__countdown--soon"
-											: ""
-									}`}
-							>
-								<i className={!punchInTime ? "pi pi-spin pi-spinner" : punchInTime === "ERROR" ? "pi pi-exclamation-triangle" : punchInTime === "NP" ? "pi pi-calendar-times" : workCountdown?.done ? "pi pi-check-circle" : "pi pi-stopwatch"} aria-hidden="true" />
-								{!punchInTime ? "Loading..." : punchInTime === "ERROR" ? "Fetch Failed" : punchInTime === "NP" ? "No Punch" : workCountdown?.text ?? "--:--:--"}
-							</span>
-							<p style={{ marginBottom: "2px" }}>{!punchInTime ? "Fetching punch in" : punchInTime === "ERROR" ? "CORS / Network Error" : punchInTime === "NP" ? "Attendance" : workCountdown?.done ? "8h 34m Completed" : `Left (In at ${punchInTime.split(' ')[0]})`}</p>
-							{punchInTime && punchInTime !== "ERROR" && (
-								<p style={{ fontSize: "0.75rem", opacity: 0.85, marginTop: 0 }}>
-									LC Util: {lcUtilized} | Rem: {Math.max(0, 8 - lcUtilized)}
-								</p>
-							)}
-						</div>
-					)}
-				</div>
-			</section>
-
-			{/* ── Password Expiry Banner ──────────────────────────────── */}
-			{pwdExpiry && !pwdExpiry.never_expires && !pwdBannerDismissed &&
-				pwdExpiry.days_remaining !== null && pwdExpiry.days_remaining <= 7 && (
-					<div className={`dashboard-pwd-banner ${pwdExpiry.days_remaining <= 3 ? "dashboard-pwd-banner--critical" : ""}`} role="alert">
-						<div className="dashboard-pwd-banner__icon">
-							<i className={`pi ${pwdExpiry.days_remaining === 0 ? "pi-times-circle" : "pi-exclamation-triangle"}`} />
-						</div>
-						<div className="dashboard-pwd-banner__body">
-							<strong>
-								{pwdExpiry.days_remaining === 0
-									? "Your password has expired!"
-									: `Your password expires in ${pwdExpiry.days_remaining} day${pwdExpiry.days_remaining === 1 ? "" : "s"}.`}
-							</strong>
-							{" "}Reset it now to avoid being locked out of all ERLDC systems.
-						</div>
-						<button
-							type="button"
-							className="dashboard-pwd-banner__btn"
-							onClick={() => navigate("/reset-password")}
-						>
-							<i className="pi pi-key" /> Reset Password
-						</button>
-						<button
-							type="button"
-							className="dashboard-pwd-banner__dismiss"
-							aria-label="Dismiss"
-							onClick={() => setPwdBannerDismissed(true)}
-						>
-							<i className="pi pi-times" />
-						</button>
-					</div>
-				)}
+				<svg className="dx-hero__curve" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+					<path d="M0 120 L0 64 C 260 8 620 -6 980 34 C 1180 56 1320 84 1440 92 L1440 120 Z" />
+				</svg>
+			</header>
 
 			{/* ── Session Expiry Warning Modal ─────────────────────────── */}
 			<Dialog
@@ -1590,29 +1663,96 @@ export default function Dashboard() {
 				</div>
 			</Dialog>
 
-			<section className="dashboard-workspace">
-				<div className="dashboard-toolbar">
-					<div className="dashboard-search">
-						<i className="pi pi-search" aria-hidden="true" />
-						<input
-							type="search"
-							value={query}
-							onChange={(event) => setQuery(event.target.value)}
-							placeholder="Search applications"
-							aria-label="Search applications"
-						/>
-					</div>
+			<section className="dashboard-workspace dx-workspace">
+				{/* ── Workspace tools ─────────────────────────────────── */}
+				<div className="dx-tools" aria-label="Workspace tools">
+					{workspaceTools.map((tool, i) => (
+						<button
+							key={tool.key}
+							type="button"
+							className={`dx-tool dx-tone--${tool.tone}`}
+							style={{ "--i": i }}
+							onClick={tool.onClick}
+						>
+							<span className="dx-tool__icon"><i className={tool.icon} aria-hidden="true" /></span>
+							<span className="dx-tool__text">
+								<strong>{tool.title}</strong>
+								<span>{tool.sub}</span>
+							</span>
+							<i className="pi pi-chevron-right dx-tool__arrow" aria-hidden="true" />
+						</button>
+					))}
 
-					<div className="category-tabs" aria-label="Application categories">
+					{/* Attendance punch widget — only for user 00162 */}
+					{currentUserId === "00162" && (
+						<div
+							className={`dx-tool dx-tool--static dx-tone--${workCountdown?.done ? "green" : workCountdown?.remaining < 1800 ? "amber" : "indigo"}`}
+							style={{ "--i": workspaceTools.length, "--p": `${workCountdown && !workCountdown.done ? Math.max(0, Math.min(100, (workCountdown.remaining / 30840) * 100)) : 0}%` }}
+						>
+							<span className="dx-tool__icon">
+								<i className={!punchInTime ? "pi pi-spin pi-spinner" : punchInTime === "ERROR" ? "pi pi-exclamation-triangle" : punchInTime === "NP" ? "pi pi-calendar-times" : workCountdown?.done ? "pi pi-check-circle" : "pi pi-stopwatch"} aria-hidden="true" />
+							</span>
+							<span className="dx-tool__text">
+								<strong className="dx-mono">
+									{!punchInTime ? "Loading…" : punchInTime === "ERROR" ? "Fetch failed" : punchInTime === "NP" ? "No punch" : workCountdown?.text ?? "--:--:--"}
+								</strong>
+								<span>
+									{!punchInTime ? "Fetching punch in" : punchInTime === "ERROR" ? "CORS / network error" : punchInTime === "NP" ? "Attendance" : workCountdown?.done ? "8h 34m completed" : `Left · in at ${punchInTime.split(" ")[0]}`}
+									{punchInTime && punchInTime !== "ERROR" && ` · LC ${lcUtilized}/8`}
+								</span>
+							</span>
+							<span className="dx-tool__progress" aria-hidden="true" />
+						</div>
+					)}
+				</div>
+
+				{/* ── Password Expiry Banner ──────────────────────────────── */}
+				{pwdExpiringSoon && !pwdBannerDismissed && (
+					<div className={`dashboard-pwd-banner ${pwdExpiry.days_remaining <= 3 ? "dashboard-pwd-banner--critical" : ""}`} role="alert">
+						<div className="dashboard-pwd-banner__icon">
+							<i className={`pi ${pwdExpiry.days_remaining === 0 ? "pi-times-circle" : "pi-exclamation-triangle"}`} />
+						</div>
+						<div className="dashboard-pwd-banner__body">
+							<strong>
+								{pwdExpiry.days_remaining === 0
+									? "Your password has expired!"
+									: `Your password expires in ${pwdExpiry.days_remaining} day${pwdExpiry.days_remaining === 1 ? "" : "s"}.`}
+							</strong>
+							{" "}Reset it now to avoid being locked out of all ERLDC systems.
+						</div>
+						<button
+							type="button"
+							className="dashboard-pwd-banner__btn"
+							onClick={() => navigate("/reset-password")}
+						>
+							<i className="pi pi-key" /> Reset Password
+						</button>
+						<button
+							type="button"
+							className="dashboard-pwd-banner__dismiss"
+							aria-label="Dismiss"
+							onClick={() => setPwdBannerDismissed(true)}
+						>
+							<i className="pi pi-times" />
+						</button>
+					</div>
+				)}
+
+				{/* ── Applications ─────────────────────────────────────── */}
+				<div className="dx-section-head" id="applications">
+					<h2>
+						<span className="dx-section-head__icon"><i className="pi pi-th-large" aria-hidden="true" /></span>
+						Your Applications
+						<span className="dx-count" aria-label={`${filteredApps.length} visible`}>{filteredApps.length}</span>
+					</h2>
+					<span className="dx-section-head__rule" aria-hidden="true" />
+					<div className="dx-tabs" role="toolbar" aria-label="Application categories">
 						{categories.map((category) => (
 							<button
 								type="button"
 								key={category}
-								className={
-									activeCategory === category
-										? "category-tab category-tab--active"
-										: "category-tab"
-								}
+								className={activeCategory === category ? "dx-tab dx-tab--active" : "dx-tab"}
+								aria-pressed={activeCategory === category}
 								onClick={() => setActiveCategory(category)}
 							>
 								{category}
@@ -1621,106 +1761,41 @@ export default function Dashboard() {
 					</div>
 				</div>
 
-				<div className="section-heading" id="quick-links">
-					<div>
-						<p>Priority access</p>
-						<h2>Grid-India Quick Links</h2>
-					</div>
-					<span>{allQuickLinks.length} external portals</span>
-				</div>
-
-				<div className="quick-links" aria-label="Quick links">
-					{allQuickLinks.map((link) => (
-						<div
-							key={link.label}
-							className={`quick-link quick-link--${link.tone}`}
-							style={{ display: "flex", alignItems: "center", position: "relative" }}
-						>
-							<div
-								onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
-								className="quick-link-click-target"
-								style={{ display: "flex", alignItems: "center", gap: "8px", flexGrow: 1, cursor: "pointer", height: "100%", paddingRight: userDepartment === "Information Technology (IT)" ? "8px" : "0" }}
-							>
-								<i className={link.icon} aria-hidden="true" />
-								<span>{link.label}</span>
-							</div>
-							{userDepartment === "Information Technology (IT)" && (
-								<div className="quick-link__actions" style={{ display: "flex", gap: "4px", marginLeft: "auto", position: "relative", zIndex: 2 }}>
-									<button
-										type="button"
-										className="quick-link__action-btn quick-link__action-btn--edit"
-										onClick={(e) => {
-											e.stopPropagation();
-											handleStartEditQuickLink(link);
-										}}
-										title="Edit Quick Link"
-									>
-										<i className="pi pi-pencil quick-link__action-icon" />
-									</button>
-									<button
-										type="button"
-										className="quick-link__action-btn quick-link__action-btn--delete"
-										onClick={(e) => {
-											e.stopPropagation();
-											handleDeleteQuickLink(link);
-										}}
-										title="Delete Quick Link"
-									>
-										<i className="pi pi-trash quick-link__action-icon" />
-									</button>
-								</div>
-							)}
-						</div>
-					))}
-					{userDepartment === "Information Technology (IT)" && (
-						<button
-							type="button"
-							className="quick-link quick-link--add-placeholder"
-							onClick={() => setShowAddQuickLinkDialog(true)}
-						>
-							<i className="pi pi-plus" aria-hidden="true" />
-							<span>Add Link</span>
-						</button>
-					)}
-				</div>
-
-				<div className="section-heading" id="applications">
-					<div>
-						<p>Authorized workspace</p>
-						<h2>Applications</h2>
-					</div>
-					<span>{filteredApps.length} visible</span>
-				</div>
-
 				<div className="app-grid" aria-live="polite">
-					{filteredApps.map((app) => (
+					{filteredApps.map((app, index) => (
 						<AppCard
 							key={app.title}
 							{...app}
-							showEditOption={currentUserId === "00162" || userDepartment === "Information Technology (IT)"}
+							index={index}
+							showEditOption={currentUserId === "00162" || isIT}
 							showDeleteOption={currentUserId === "00162"}
 							onEdit={() => handleStartEdit(app)}
 							onDelete={() => handleDeleteApp(app)}
 						/>
 					))}
-					{userDepartment === "Information Technology (IT)" && (
-						<article
+					{isIT && (
+						<button
+							type="button"
 							className="app-card app-card--add-placeholder"
+							style={{ "--i": Math.min(filteredApps.length, 12) }}
 							onClick={() => setShowAddAppDialog(true)}
 						>
-							<div className="app-card--add-placeholder__icon">
-								<i className="pi pi-plus" />
-							</div>
+							<span className="app-card--add-placeholder__icon">
+								<i className="pi pi-plus" aria-hidden="true" />
+							</span>
 							<h3>Add Application</h3>
 							<p>Register a new internal workspace link</p>
-						</article>
+						</button>
 					)}
 				</div>
 
 				{filteredApps.length === 0 && (
 					<div className="dashboard-empty">
-						<i className="pi pi-search" aria-hidden="true" />
-						<p>No applications found</p>
+						<span className="dashboard-empty__icon"><i className="pi pi-search" aria-hidden="true" /></span>
+						<p>No applications match “{query || activeCategory}”</p>
+						<button type="button" className="sso-btn sso-btn--ghost" onClick={() => { setQuery(""); setActiveCategory("All"); }}>
+							Clear filters
+						</button>
 					</div>
 				)}
 
@@ -2753,59 +2828,16 @@ export default function Dashboard() {
 				</Dialog>
 			</section>
 
-			{/* ── Floating Quick Links Speed Dial ────────────────────── */}
-			<div
-				className={`floating-speeddial ${isFabOpen ? "floating-speeddial--open" : ""}`}
-				onMouseEnter={() => setIsFabOpen(true)}
-				onMouseLeave={() => setIsFabOpen(false)}
-			>
-				<div className="floating-speeddial__menu" role="menu" aria-label="Quick Links">
-					<div className="floating-speeddial__header">
-						<div className="floating-speeddial__header-title">
-							<i className="pi pi-link" aria-hidden="true" />
-							<span>Quick Links</span>
-						</div>
-						<span className="floating-speeddial__header-badge">{floatingQuickLinks.length} Links</span>
-					</div>
-					<div className="floating-speeddial__items">
-						{floatingQuickLinks.map((portal) => (
-							<a
-								key={portal.label}
-								href={portal.url}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={`floating-speeddial__item floating-speeddial__item--${portal.tone}`}
-								role="menuitem"
-							>
-								<span className="floating-speeddial__item-icon">
-									<i className={portal.icon} aria-hidden="true" />
-								</span>
-								<div className="floating-speeddial__item-info">
-									<span className="floating-speeddial__item-title">{portal.label}</span>
-									<span className="floating-speeddial__item-desc">{portal.shortDesc}</span>
-								</div>
-								<i className="pi pi-external-link floating-speeddial__item-arrow" aria-hidden="true" />
-							</a>
-						))}
-					</div>
-				</div>
-
-				<button
-					type="button"
-					className="floating-speeddial__fab"
-					onClick={() => setIsFabOpen((prev) => !prev)}
-					aria-expanded={isFabOpen}
-					aria-label="Quick Links"
-					title="Quick Links Portals"
-				>
-					<div className="floating-speeddial__fab-icon-wrap">
-						<img src={GILogo} alt="Grid India" className="floating-speeddial__fab-logo" />
-						<i className="pi pi-times floating-speeddial__fab-close" aria-hidden="true" />
-					</div>
-					<span className="floating-speeddial__fab-label">External Links</span>
-					<span className="floating-speeddial__fab-badge">{floatingQuickLinks.length}</span>
-				</button>
-			</div>
+			<footer className="dx-footer">
+				<span>© Grid Controller of India Limited · Eastern Regional Load Dispatch Centre</span>
+				{siteVisits !== null && (
+					<span className="dx-footer__visits" aria-label="Site visit counter">
+						<i className="pi pi-eye" aria-hidden="true" />
+						<strong>{(displayedVisits ?? siteVisits).toLocaleString("en-IN")}</strong>
+						site visits
+					</span>
+				)}
+			</footer>
 		</main>
 	);
 }

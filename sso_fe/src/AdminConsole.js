@@ -1313,7 +1313,7 @@ export default function AdminConsole() {
 			</nav>
 
 			{/* ── Hero ─────────────────────────────────────────────────── */}
-			<section className="admin-hero">
+			<section className="admin-hero sso-banner">
 				<div className="admin-hero__content">
 					<div className="admin-brand">
 						<img src={GILogo} alt="Grid India" className="admin-brand__logo" />

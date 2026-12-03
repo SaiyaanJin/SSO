@@ -39,11 +39,11 @@ html:root {
 	--sso-s-16: 64px;
 
 	/* ── Shape ──────────────────────────────────────────────────────── */
-	--sso-r-xs: 6px;
-	--sso-r-sm: 8px;
-	--sso-r-md: 12px;
-	--sso-r-lg: 16px;
-	--sso-r-xl: 20px;
+	--sso-r-xs: 8px;
+	--sso-r-sm: 10px;
+	--sso-r-md: 14px;
+	--sso-r-lg: 18px;
+	--sso-r-xl: 24px;
 	--sso-r-pill: 999px;
 
 	--sso-control-h: 44px;
@@ -56,63 +56,78 @@ html:root {
 	--sso-dur-fast: 150ms;
 	--sso-dur: 200ms;
 	--sso-dur-slow: 250ms;
+	--sso-dur-enter: 520ms;
 	--sso-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--sso-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
 	/* ── Colour: light ──────────────────────────────────────────────── */
-	--sso-bg: #f3f5f8;
+	--sso-bg: #f3f6fc;
 	--sso-surface: #ffffff;
-	--sso-surface-2: #f7f9fb;
-	--sso-surface-3: #edf1f5;
-	--sso-surface-inverse: #0d1726;
-	--sso-overlay: rgba(13, 23, 38, 0.48);
+	--sso-surface-2: #f7f9fe;
+	--sso-surface-3: #edf2fb;
+	--sso-surface-inverse: #0b1733;
+	--sso-overlay: rgba(8, 20, 52, 0.5);
+	--sso-glass: rgba(255, 255, 255, 0.72);
+	--sso-glass-border: rgba(255, 255, 255, 0.65);
 
-	--sso-border: #dfe5ec;
-	--sso-border-strong: #c7d0db;
-	--sso-field-border: #8492a4;   /* ≥3:1 against surface */
+	--sso-border: #e1e7f2;
+	--sso-border-strong: #c9d3e5;
+	--sso-field-border: #8391ad;   /* ≥3:1 against surface */
 
-	--sso-ink: #0d1726;
-	--sso-ink-2: #3f4b5c;
-	--sso-ink-3: #5c6879;          /* ≥4.5:1 on surface & bg */
-	--sso-ink-disabled: #9aa5b3;
-	--sso-ink-inverse: #f5f8fb;
+	--sso-ink: #0b1733;
+	--sso-ink-2: #3b4865;
+	--sso-ink-3: #56627f;          /* ≥4.5:1 on surface & bg */
+	--sso-ink-disabled: #9ba6bd;
+	--sso-ink-inverse: #f4f7ff;
 
-	--sso-accent: #0f766e;         /* 5.4:1 on white */
-	--sso-accent-hover: #0c5f58;
-	--sso-accent-press: #0a4f4a;
+	--sso-accent: #1f4fd1;         /* 6.8:1 on white */
+	--sso-accent-rgb: 31, 79, 209;
+	--sso-accent-hover: #1a41ae;
+	--sso-accent-press: #153590;
 	--sso-accent-ink: #ffffff;
-	--sso-accent-text: #0f766e;
-	--sso-accent-soft: #e5f3f1;
-	--sso-accent-soft-2: #cfe9e5;
-	--sso-accent-border: #8ccbc3;
+	--sso-accent-text: #1f4fd1;
+	--sso-accent-soft: #eaf0fd;
+	--sso-accent-soft-2: #d6e2fb;
+	--sso-accent-border: #9db5f0;
+	--sso-accent-bright: #4f7cf0;
+	--sso-accent-bright-rgb: 79, 124, 240;
+
+	/* Brand "dusk" palette — hero surfaces & small warm highlights only */
+	--sso-navy-900: #061440;
+	--sso-navy-800: #0a1f5c;
+	--sso-navy-700: #12318a;
+	--sso-sunset: #f28c3f;
+	--sso-sunset-soft: #fff1e4;
+	--sso-hero-veil: linear-gradient(100deg, rgba(6, 20, 64, 0.94) 0%, rgba(10, 31, 92, 0.82) 34%, rgba(18, 49, 138, 0.35) 62%, rgba(18, 49, 138, 0) 82%);
 
 	--sso-success: #15803d;
 	--sso-success-soft: #e7f5ec;
 	--sso-warning: #a35207;
 	--sso-warning-soft: #fdf1e3;
-	--sso-danger: #b42318;
-	--sso-danger-hover: #912018;
-	--sso-danger-soft: #fdecea;
-	--sso-info: #1d4ed8;
-	--sso-info-soft: #e8eefc;
+	--sso-danger: #c0262d;
+	--sso-danger-hover: #9b1c22;
+	--sso-danger-soft: #fdecec;
+	--sso-info: #0369a1;
+	--sso-info-soft: #e5f2fa;
 
-	--sso-disabled-bg: #e6eaef;
+	--sso-disabled-bg: #e6ebf4;
 
-	--sso-shadow-xs: 0 1px 2px rgba(13, 23, 38, 0.06);
-	--sso-shadow-sm: 0 1px 2px rgba(13, 23, 38, 0.05), 0 2px 8px rgba(13, 23, 38, 0.05);
-	--sso-shadow-md: 0 2px 4px rgba(13, 23, 38, 0.04), 0 8px 24px rgba(13, 23, 38, 0.08);
-	--sso-shadow-lg: 0 4px 8px rgba(13, 23, 38, 0.05), 0 24px 56px rgba(13, 23, 38, 0.14);
+	--sso-shadow-xs: 0 1px 2px rgba(16, 38, 96, 0.06);
+	--sso-shadow-sm: 0 1px 2px rgba(16, 38, 96, 0.05), 0 4px 12px rgba(16, 38, 96, 0.06);
+	--sso-shadow-md: 0 2px 6px rgba(16, 38, 96, 0.05), 0 12px 32px rgba(16, 38, 96, 0.1);
+	--sso-shadow-lg: 0 6px 12px rgba(16, 38, 96, 0.06), 0 28px 64px rgba(16, 38, 96, 0.16);
 
-	--sso-focus-ring: 0 0 0 3px color-mix(in srgb, var(--sso-accent) 38%, transparent);
+	--sso-focus-ring: 0 0 0 3px rgba(var(--sso-accent-rgb), 0.32);
 	--sso-focus-ring-danger: 0 0 0 3px color-mix(in srgb, var(--sso-danger) 30%, transparent);
 
-	/* App-card hue set (used sparingly as small markers, never fills) */
-	--sso-hue-blue: #1d4ed8;
-	--sso-hue-teal: #0f766e;
+	/* App-card hue set (icon badges) */
+	--sso-hue-blue: #1f4fd1;
+	--sso-hue-teal: #0e7490;
 	--sso-hue-green: #15803d;
-	--sso-hue-amber: #a35207;
-	--sso-hue-red: #b42318;
+	--sso-hue-amber: #c2570c;
+	--sso-hue-red: #be123c;
 	--sso-hue-indigo: #4338ca;
-	--sso-hue-violet: #6d28d9;
+	--sso-hue-violet: #7c3aed;
 
 	color-scheme: light;
 
@@ -139,37 +154,45 @@ html:root {
 	--bs-body-color: var(--sso-ink);
 	--bs-body-bg: var(--sso-bg);
 	--bs-link-color: var(--sso-accent-text);
-	--bs-link-color-rgb: 15, 118, 110;
+	--bs-link-color-rgb: 31, 79, 209;
 	--bs-link-hover-color: var(--sso-accent-hover);
 	--bs-border-color: var(--sso-border);
 }
 
 html[data-theme="dark"]:root {
-	--sso-bg: #0a1018;
-	--sso-surface: #111924;
-	--sso-surface-2: #151f2c;
-	--sso-surface-3: #1b2737;
-	--sso-surface-inverse: #e8edf3;
-	--sso-overlay: rgba(2, 6, 12, 0.66);
+	--sso-bg: #070d1d;
+	--sso-surface: #0e1730;
+	--sso-surface-2: #121d3a;
+	--sso-surface-3: #182548;
+	--sso-surface-inverse: #e8eeff;
+	--sso-overlay: rgba(2, 6, 18, 0.7);
+	--sso-glass: rgba(14, 23, 48, 0.72);
+	--sso-glass-border: rgba(148, 170, 230, 0.16);
 
-	--sso-border: #223042;
-	--sso-border-strong: #31435a;
-	--sso-field-border: #5d718a;
+	--sso-border: #1f2d52;
+	--sso-border-strong: #2d3e6c;
+	--sso-field-border: #5c6f9a;
 
-	--sso-ink: #e8edf3;
-	--sso-ink-2: #b4c0ce;
-	--sso-ink-3: #8b9bb0;
-	--sso-ink-disabled: #566477;
-	--sso-ink-inverse: #0d1726;
+	--sso-ink: #e8eeff;
+	--sso-ink-2: #b4c1e2;
+	--sso-ink-3: #8c9bc2;
+	--sso-ink-disabled: #56658c;
+	--sso-ink-inverse: #0b1733;
 
-	--sso-accent: #2dd4bf;
-	--sso-accent-hover: #5eead4;
-	--sso-accent-press: #99f6e4;
-	--sso-accent-ink: #032420;
-	--sso-accent-text: #5eead4;
-	--sso-accent-soft: rgba(45, 212, 191, 0.12);
-	--sso-accent-soft-2: rgba(45, 212, 191, 0.2);
-	--sso-accent-border: rgba(45, 212, 191, 0.42);
+	--sso-accent: #7ea4ff;
+	--sso-accent-rgb: 126, 164, 255;
+	--sso-accent-hover: #a3bfff;
+	--sso-accent-press: #c4d6ff;
+	--sso-accent-ink: #06102b;
+	--sso-accent-text: #9ab8ff;
+	--sso-accent-soft: rgba(126, 164, 255, 0.12);
+	--sso-accent-soft-2: rgba(126, 164, 255, 0.2);
+	--sso-accent-border: rgba(126, 164, 255, 0.42);
+	--sso-accent-bright: #9ab8ff;
+	--sso-accent-bright-rgb: 154, 184, 255;
+
+	--sso-sunset: #ffad6b;
+	--sso-sunset-soft: rgba(255, 173, 107, 0.12);
 
 	--sso-success: #4ade80;
 	--sso-success-soft: rgba(74, 222, 128, 0.12);
@@ -178,27 +201,27 @@ html[data-theme="dark"]:root {
 	--sso-danger: #f87171;
 	--sso-danger-hover: #fca5a5;
 	--sso-danger-soft: rgba(248, 113, 113, 0.13);
-	--sso-info: #93b4fd;
-	--sso-info-soft: rgba(147, 180, 253, 0.13);
+	--sso-info: #7dd3fc;
+	--sso-info-soft: rgba(125, 211, 252, 0.13);
 
-	--sso-disabled-bg: #1a2431;
+	--sso-disabled-bg: #17223f;
 
 	--sso-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-	--sso-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
-	--sso-shadow-md: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
-	--sso-shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.3), 0 24px 60px rgba(0, 0, 0, 0.5);
+	--sso-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+	--sso-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.38);
+	--sso-shadow-lg: 0 6px 12px rgba(0, 0, 0, 0.3), 0 28px 64px rgba(0, 0, 0, 0.5);
 
-	--sso-hue-blue: #93b4fd;
-	--sso-hue-teal: #5eead4;
+	--sso-hue-blue: #9ab8ff;
+	--sso-hue-teal: #67e8f9;
 	--sso-hue-green: #86efac;
-	--sso-hue-amber: #fcd34d;
-	--sso-hue-red: #fca5a5;
+	--sso-hue-amber: #fdba74;
+	--sso-hue-red: #fda4af;
 	--sso-hue-indigo: #a5b4fc;
 	--sso-hue-violet: #c4b5fd;
 
 	color-scheme: dark;
 
-	--bs-link-color-rgb: 94, 234, 212;
+	--bs-link-color-rgb: 126, 164, 255;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -472,6 +495,69 @@ textarea:disabled,
 .sso-icon-btn:disabled {
 	background: var(--sso-disabled-bg);
 	color: var(--sso-ink-disabled);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Module banner — the "grid at dusk" header shared by every module page.
+   Doubled class beats each module's single-class header rule without !important.
+═══════════════════════════════════════════════════════════════════════════ */
+.sso-banner.sso-banner {
+	position: relative;
+	isolation: isolate;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	background:
+		var(--sso-hero-veil),
+		url("../staticFiles/grid-horizon.svg") 78% 84% / cover no-repeat,
+		var(--sso-navy-800);
+	color: #ffffff;
+	box-shadow: 0 14px 36px rgba(6, 20, 64, 0.22);
+	backdrop-filter: none;
+}
+
+.sso-banner.sso-banner::before {
+	display: none;
+}
+
+.sso-banner.sso-banner h1,
+.sso-banner.sso-banner h2 {
+	color: #ffffff;
+	text-shadow: 0 2px 16px rgba(4, 12, 40, 0.35);
+}
+
+.sso-banner.sso-banner p {
+	color: rgba(255, 255, 255, 0.84);
+}
+
+.sso-banner.sso-banner img {
+	border-radius: var(--sso-r-sm);
+	background: #ffffff;
+}
+
+html[data-theme="dark"] .sso-banner.sso-banner {
+	border-color: var(--sso-border);
+	background:
+		linear-gradient(180deg, rgba(3, 8, 24, 0.25), rgba(3, 8, 24, 0.25)),
+		var(--sso-hero-veil),
+		url("../staticFiles/grid-horizon.svg") 78% 84% / cover no-repeat,
+		var(--sso-navy-900);
+}
+
+/* Light, secondary-style buttons placed on a banner read as glass */
+.sso-banner .p-button.p-button-outlined,
+.sso-banner .lv-btn--ghost,
+.sso-banner .admin-back-btn {
+	border: 1px solid rgba(255, 255, 255, 0.3);
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+	backdrop-filter: blur(12px);
+}
+
+.sso-banner .p-button.p-button-outlined:enabled:hover,
+.sso-banner .lv-btn--ghost:hover,
+.sso-banner .admin-back-btn:hover {
+	border-color: rgba(255, 255, 255, 0.5);
+	background: rgba(255, 255, 255, 0.24);
+	color: #ffffff;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

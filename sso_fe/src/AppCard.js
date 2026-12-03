@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Button } from "primereact/button";
 import "./App.css";
 
 export default function AppCard({
@@ -11,14 +10,14 @@ export default function AppCard({
 	accent,
 	icon = "pi pi-box",
 	links,           // optional: [{ label, url, icon }]
+	index = 0,       // position in the grid, drives the entrance stagger
 	showEditOption = false,
 	showDeleteOption = false,
 	onEdit,
 	onDelete,
 }) {
 	const [dropdownOpen, setDropdownOpen] = useState(false);
-	const dropdownRef = useRef(null);
-	const btnRef = useRef(null);
+	const cardRef = useRef(null);
 
 	let imageSrc;
 	if (imageName && (imageName.startsWith("data:image/") || imageName.startsWith("http://") || imageName.startsWith("https://"))) {
@@ -35,10 +34,7 @@ export default function AppCard({
 	useEffect(() => {
 		if (!dropdownOpen) return;
 		const handleClick = (e) => {
-			if (dropdownRef.current && !dropdownRef.current.contains(e.target) &&
-				btnRef.current && !btnRef.current.contains(e.target)) {
-				setDropdownOpen(false);
-			}
+			if (cardRef.current && !cardRef.current.contains(e.target)) setDropdownOpen(false);
 		};
 		const handleKey = (e) => { if (e.key === "Escape") setDropdownOpen(false); };
 		document.addEventListener("mousedown", handleClick);
@@ -61,8 +57,10 @@ export default function AppCard({
 		window.open(`${targetUrl}${tokenQuery}`, "_blank", "noopener,noreferrer");
 	};
 
+	const hasLinks = Boolean(links && links.length > 0);
+
 	const openApplication = () => {
-		if (links && links.length > 0) {
+		if (hasLinks) {
 			setDropdownOpen((prev) => !prev);
 		} else {
 			openUrl(linkTo);
@@ -70,7 +68,21 @@ export default function AppCard({
 	};
 
 	return (
-		<article className={`app-card app-card--${accent || "blue"}`}>
+		<article
+			ref={cardRef}
+			className={`app-card app-card--${accent || "blue"}${dropdownOpen ? " app-card--menu-open" : ""}`}
+			style={{ "--i": Math.min(index, 12) }}
+		>
+			{/* Stretched hit area: the whole card opens the application */}
+			<button
+				type="button"
+				className="app-card__hit"
+				aria-label={hasLinks ? `Choose a version of ${title}` : `Open ${title}`}
+				aria-haspopup={hasLinks ? "menu" : undefined}
+				aria-expanded={hasLinks ? dropdownOpen : undefined}
+				onClick={openApplication}
+			/>
+
 			{(showEditOption || showDeleteOption) && (
 				<div className="app-card__admin-controls">
 					{showEditOption && (
@@ -79,6 +91,7 @@ export default function AppCard({
 							className="app-card__admin-btn app-card__admin-btn--edit"
 							onClick={(e) => { e.stopPropagation(); if (onEdit) onEdit(); }}
 							title="Edit Application"
+							aria-label={`Edit ${title}`}
 						>
 							<i className="pi pi-pencil" />
 						</button>
@@ -89,72 +102,51 @@ export default function AppCard({
 							className="app-card__admin-btn app-card__admin-btn--delete"
 							onClick={(e) => { e.stopPropagation(); if (onDelete) onDelete(); }}
 							title="Delete Application"
+							aria-label={`Delete ${title}`}
 						>
 							<i className="pi pi-trash" />
 						</button>
 					)}
 				</div>
 			)}
+
 			<div className="app-card__media">
-				<img src={imageSrc} alt="" loading="lazy" />
-				<span className="app-card__category">{category}</span>
+				{imageSrc ? <img src={imageSrc} alt="" loading="lazy" /> : <span className="app-card__media-fallback" />}
+				{category && <span className="app-card__category">{category}</span>}
 			</div>
+
+			<span className="app-card__icon" aria-hidden="true">
+				<i className={icon} />
+			</span>
 
 			<div className="app-card__body">
-				<div className="app-card__title-row">
-					<span className="app-card__icon" aria-hidden="true">
-						<i className={icon} />
-					</span>
+				<div className="app-card__text">
 					<h2>{title}</h2>
+					<p>{desc}</p>
 				</div>
-				<p>{desc}</p>
-			</div>
-
-			<div className="app-card__footer">
-				<span className="app-card__hint">
-					<i className="pi pi-shield" aria-hidden="true" />
-					SSO
+				<span className="app-card__go" aria-hidden="true">
+					<i className={hasLinks ? "pi pi-chevron-down" : "pi pi-arrow-right"} />
 				</span>
-
-				{/* Open button — with dropdown anchor wrapper when links exist */}
-				<div className="app-card__open-wrap" style={{ position: "relative" }}>
-					<Button
-						ref={btnRef}
-						type="button"
-						className="app-card__action"
-						icon={links ? "pi pi-chevron-down" : "pi pi-arrow-up-right"}
-						iconPos={links ? "right" : "right"}
-						label="Open"
-						aria-label={`Open ${title}`}
-						aria-expanded={links ? dropdownOpen : undefined}
-						onClick={openApplication}
-					/>
-
-					{/* Dropdown popover */}
-					{links && dropdownOpen && (
-						<div
-							ref={dropdownRef}
-							className="app-card__links-dropdown"
-							role="menu"
-						>
-							<p className="app-card__links-dropdown__label">Choose version</p>
-							{links.map((link) => (
-								<button
-									key={link.label}
-									type="button"
-									className="app-card__links-dropdown__item"
-									role="menuitem"
-									onClick={() => { setDropdownOpen(false); openUrl(link.url); }}
-								>
-									<i className={link.icon || "pi pi-link"} />
-									<span>{link.label}</span>
-									<i className="pi pi-arrow-up-right app-card__links-dropdown__arrow" />
-								</button>
-							))}
-						</div>
-					)}
-				</div>
 			</div>
+
+			{hasLinks && dropdownOpen && (
+				<div className="app-card__links-dropdown" role="menu" aria-label={`${title} versions`}>
+					<p className="app-card__links-dropdown__label">Choose version</p>
+					{links.map((link) => (
+						<button
+							key={link.label}
+							type="button"
+							className="app-card__links-dropdown__item"
+							role="menuitem"
+							onClick={() => { setDropdownOpen(false); openUrl(link.url); }}
+						>
+							<i className={link.icon || "pi pi-link"} />
+							<span>{link.label}</span>
+							<i className="pi pi-arrow-up-right app-card__links-dropdown__arrow" />
+						</button>
+					))}
+				</div>
+			)}
 		</article>
 	);
 }

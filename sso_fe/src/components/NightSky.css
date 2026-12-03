@@ -1,0 +1,234 @@
+/* Decorative animated sky layered over the "grid at dusk" artwork. */
+.night-sky {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* ── Twinkling stars ────────────────────────────────────────────────── */
+.night-sky__star {
+	position: absolute;
+	border-radius: 50%;
+	background: #ffffff;
+	box-shadow: 0 0 4px rgba(255, 255, 255, 0.7);
+	animation: skyTwinkle var(--tw-dur, 4s) ease-in-out var(--tw-delay, 0s) infinite;
+	will-change: opacity, transform;
+}
+
+.night-sky__star--bright {
+	box-shadow:
+		0 0 6px 1px rgba(255, 255, 255, 0.85),
+		0 0 14px 2px rgba(150, 185, 255, 0.45);
+}
+
+/* Four-point glint on the brightest stars */
+.night-sky__star--bright::before,
+.night-sky__star--bright::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+	transform: translate(-50%, -50%);
+}
+
+.night-sky__star--bright::before {
+	width: 14px;
+	height: 1px;
+}
+
+.night-sky__star--bright::after {
+	width: 1px;
+	height: 14px;
+	background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+}
+
+@keyframes skyTwinkle {
+	0%, 100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: var(--tw-min, 0.2);
+		transform: scale(0.6);
+	}
+}
+
+/* ── Shooting stars ─────────────────────────────────────────────────── */
+.night-sky__meteor {
+	position: absolute;
+	width: 130px;
+	height: 2px;
+	border-radius: 999px;
+	background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(160, 195, 255, 0.4) 40%, transparent);
+	opacity: 0;
+	transform-origin: left center;
+	filter: drop-shadow(0 0 6px rgba(190, 215, 255, 0.9));
+}
+
+.night-sky__meteor::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: -2px;
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: #ffffff;
+	box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.9);
+	transform: translateY(-50%);
+}
+
+.night-sky__meteor--1 {
+	top: 8%;
+	left: 72%;
+	animation: skyMeteor 9s linear 2s infinite;
+}
+
+.night-sky__meteor--2 {
+	top: 4%;
+	left: 38%;
+	animation: skyMeteor 13s linear 6.5s infinite;
+}
+
+.night-sky__meteor--3 {
+	top: 18%;
+	left: 92%;
+	animation: skyMeteor 17s linear 11s infinite;
+}
+
+/* Visible for ~8% of each cycle, travelling down-left */
+@keyframes skyMeteor {
+	0% {
+		opacity: 0;
+		transform: rotate(-35deg) translateX(0) scaleX(0.3);
+	}
+	1.5% {
+		opacity: 1;
+	}
+	7% {
+		opacity: 0;
+		transform: rotate(-35deg) translateX(-420px) scaleX(1);
+	}
+	100% {
+		opacity: 0;
+		transform: rotate(-35deg) translateX(-420px) scaleX(1);
+	}
+}
+
+/* ── Aurora glow ────────────────────────────────────────────────────── */
+.night-sky__aurora {
+	position: absolute;
+	border-radius: 50%;
+	filter: blur(60px);
+	opacity: 0.5;
+	mix-blend-mode: screen;
+}
+
+.night-sky__aurora--a {
+	top: -18%;
+	left: -10%;
+	width: 55%;
+	height: 55%;
+	background: radial-gradient(circle, rgba(79, 124, 255, 0.55), transparent 70%);
+	animation: skyDriftA 22s ease-in-out infinite alternate;
+}
+
+.night-sky__aurora--b {
+	top: -10%;
+	right: -12%;
+	width: 48%;
+	height: 50%;
+	background: radial-gradient(circle, rgba(140, 92, 255, 0.4), transparent 70%);
+	animation: skyDriftB 28s ease-in-out infinite alternate;
+}
+
+@keyframes skyDriftA {
+	to {
+		transform: translate(14%, 10%) scale(1.15);
+		opacity: 0.32;
+	}
+}
+
+@keyframes skyDriftB {
+	to {
+		transform: translate(-16%, 12%) scale(1.1);
+		opacity: 0.6;
+	}
+}
+
+/* ── Sparks rising from the horizon (energy in the lines) ───────────── */
+.night-sky__spark {
+	position: absolute;
+	bottom: 6%;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: #ffd59a;
+	box-shadow: 0 0 8px 2px rgba(255, 170, 90, 0.75);
+	opacity: 0;
+	animation: skySpark var(--sp-dur, 10s) ease-out var(--sp-delay, 0s) infinite;
+}
+
+@keyframes skySpark {
+	0% {
+		opacity: 0;
+		transform: translate(0, 0) scale(0.6);
+	}
+	12% {
+		opacity: 0.9;
+	}
+	70% {
+		opacity: 0.35;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(var(--sp-drift, 0px), -46vh) scale(1);
+	}
+}
+
+/* ── Fireflies ─────────────────────────────────────────────────────── */
+.night-sky__firefly {
+	position: absolute;
+	width: var(--ff-size, 4px);
+	height: var(--ff-size, 4px);
+	border-radius: 50%;
+	background: #f6ffb0;
+	box-shadow:
+		0 0 6px 2px rgba(214, 255, 120, 0.85),
+		0 0 18px 6px rgba(190, 255, 90, 0.35);
+	animation:
+		skyFireflyWander var(--ff-wander, 18s) ease-in-out var(--ff-delay, 0s) infinite,
+		skyFireflyBlink var(--ff-blink, 2.6s) ease-in-out var(--ff-delay, 0s) infinite;
+	will-change: transform, opacity;
+}
+
+@keyframes skyFireflyWander {
+	0%, 100% { transform: translate(0, 0); }
+	25% { transform: translate(var(--ff-x1), var(--ff-y1)); }
+	50% { transform: translate(var(--ff-x2), var(--ff-y2)); }
+	75% { transform: translate(var(--ff-x3), var(--ff-y3)); }
+}
+
+@keyframes skyFireflyBlink {
+	0%, 100% { opacity: 0.08; }
+	40% { opacity: 0.15; }
+	55% { opacity: 1; }
+	70% { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.night-sky__star,
+	.night-sky__aurora,
+	.night-sky__spark {
+		animation: none;
+	}
+
+	.night-sky__meteor,
+	.night-sky__spark,
+	.night-sky__firefly {
+		display: none;
+	}
+}

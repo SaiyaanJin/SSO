@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
-import SSOBack from "./staticFiles/SSO_back.png";
 import "./ResetPassword.css";
 
 const API_BASE = "https://sso.erldc.in:5000";
@@ -22,7 +21,7 @@ function getPasswordStrength(pwd) {
 	if (pwd.length < 8 || cats < 2) return { level: "weak", label: "Weak", color: "#ef4444" };
 	if (cats < 3) return { level: "fair", label: "Fair", color: "#f59e0b" };
 	if (pwd.length >= 10 && cats >= 4) return { level: "strong", label: "Strong", color: "#10b981" };
-	return { level: "good", label: "Good", color: "#0f766e" };
+	return { level: "good", label: "Good", color: "#1f4fd1" };
 }
 
 /* ================================================================== */
@@ -253,12 +252,7 @@ export default function ResetPassword() {
 	const strength = getPasswordStrength(newPassword);
 
 	return (
-		<main
-			className="reset-page"
-			style={{
-				backgroundImage: `linear-gradient(110deg, rgba(8,22,37,0.92), rgba(7,89,83,0.8), rgba(122,55,24,0.64)), url(${SSOBack})`,
-			}}
-		>
+		<main className="reset-page">
 			<div className="reset-card">
 				{/* Back to login */}
 				{step < 4 && (
