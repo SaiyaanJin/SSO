@@ -264,7 +264,7 @@ export default function ConferenceBookingPage() {
 				<ArrowLeft size={15} strokeWidth={2.25} /> Back to Dashboard
 			</button>
 
-			<header className="cb-header">
+			<header className="cb-header sso-banner">
 				<div className="cb-header__text">
 					<div className="cb-header__title-row">
 						<img src={GILogo} alt="Grid India" />

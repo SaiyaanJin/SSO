@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
 import LoginApp from "./LoginPage.js";
 import Dashboard from "./Dashboard.js";
 import ResetPassword from "./ResetPassword.js";
@@ -7,9 +7,14 @@ import AdminConsole from "./AdminConsole.js";
 import ConferenceBookingPage from "./conference/ConferenceBookingPage.js";
 import CircularsPage from "./CircularsPage.js";
 import LeavePage from "./leave/LeavePage.js";
+import { ThemeContext, ThemeToggle } from "./components/ThemeContext.js";
 import "./App.css";
 
+/* Pages that render the theme toggle inside their own header */
+const PAGES_WITH_OWN_TOGGLE = ["/dashboard", "/"];
+
 export default function App() {
+	const location = useLocation();
 	const [theme, setTheme] = React.useState(() => {
 		return localStorage.getItem("sso-theme") || "light";
 	});
@@ -19,30 +24,32 @@ export default function App() {
 		localStorage.setItem("sso-theme", theme);
 	}, [theme]);
 
-	const toggleTheme = () => {
-		setTheme((currentTheme) => (currentTheme === "light" ? "dark" : "light"));
-	};
+	const themeValue = React.useMemo(
+		() => ({
+			theme,
+			toggleTheme: () => setTheme((current) => (current === "light" ? "dark" : "light")),
+		}),
+		[theme]
+	);
+
+	const showFloatingToggle = !PAGES_WITH_OWN_TOGGLE.includes(location.pathname);
 
 	return (
-		<div className="App" data-theme={theme}>
-			<button
-				type="button"
-				className="theme-toggle"
-				aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-				title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-				onClick={toggleTheme}
-			>
-				<i className={theme === "light" ? "pi pi-moon" : "pi pi-sun"} aria-hidden="true" />
-			</button>
-			<Routes>
-				<Route path="/" element={<LoginApp />} />
-				<Route path="dashboard" element={<Dashboard />} />
-				<Route path="reset-password" element={<ResetPassword />} />
-				<Route path="admin" element={<AdminConsole />} />
-				<Route path="conference-rooms" element={<ConferenceBookingPage />} />
-				<Route path="circulars" element={<CircularsPage />} />
-				<Route path="leave/*" element={<LeavePage />} />
-			</Routes>
-		</div>
+		<ThemeContext.Provider value={themeValue}>
+			<div className="App" data-theme={theme}>
+				{showFloatingToggle && <ThemeToggle className="theme-toggle" />}
+				<div className="route-stage" key={location.pathname.split("/")[1] || "login"}>
+					<Routes>
+						<Route path="/" element={<LoginApp />} />
+						<Route path="dashboard" element={<Dashboard />} />
+						<Route path="reset-password" element={<ResetPassword />} />
+						<Route path="admin" element={<AdminConsole />} />
+						<Route path="conference-rooms" element={<ConferenceBookingPage />} />
+						<Route path="circulars" element={<CircularsPage />} />
+						<Route path="leave/*" element={<LeavePage />} />
+					</Routes>
+				</div>
+			</div>
+		</ThemeContext.Provider>
 	);
 }

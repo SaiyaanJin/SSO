@@ -4,7 +4,7 @@
 .admin-shell {
 	min-height: 100vh;
 	background:
-		radial-gradient(circle at 10% 10%, rgba(14, 165, 233, 0.08), transparent 30%),
+		radial-gradient(circle at 10% 10%, rgba(var(--sso-accent-rgb), 0.08), transparent 30%),
 		radial-gradient(circle at 90% 10%, rgba(99, 102, 241, 0.06), transparent 30%),
 		linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
 	color: #0f172a;
@@ -12,7 +12,7 @@
 
 html[data-theme="dark"] .admin-shell {
 	background:
-		radial-gradient(circle at 10% 10%, rgba(14, 165, 233, 0.10), transparent 30%),
+		radial-gradient(circle at 10% 10%, rgba(var(--sso-accent-rgb), 0.10), transparent 30%),
 		radial-gradient(circle at 90% 10%, rgba(99, 102, 241, 0.08), transparent 30%),
 		linear-gradient(180deg, #090d16 0%, #0f172a 100%);
 	color: #f1f5f9;
@@ -32,14 +32,14 @@ html[data-theme="dark"] .admin-shell {
 	min-height: 64px;
 	padding: 0 clamp(40px, 5vw, 80px) 0 clamp(18px, 3vw, 42px);
 	background: rgba(255, 255, 255, 0.88);
-	border-bottom: 1px solid rgba(14, 165, 233, 0.16);
+	border-bottom: 1px solid rgba(var(--sso-accent-rgb), 0.16);
 	backdrop-filter: blur(16px);
 	box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
 }
 
 html[data-theme="dark"] .admin-nav {
 	background: rgba(9, 13, 22, 0.88);
-	border-bottom-color: rgba(56, 189, 248, 0.16);
+	border-bottom-color: rgba(var(--sso-accent-bright-rgb), 0.16);
 	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
 }
 
@@ -68,7 +68,7 @@ html[data-theme="dark"] .admin-nav__brand-title {
 .admin-nav__brand-divider {
 	width: 1px;
 	height: 20px;
-	background: rgba(14, 165, 233, 0.25);
+	background: rgba(var(--sso-accent-rgb), 0.25);
 }
 
 .admin-badge {
@@ -77,13 +77,13 @@ html[data-theme="dark"] .admin-nav__brand-title {
 	gap: 6px;
 	padding: 3px 10px;
 	border-radius: 999px;
-	background: linear-gradient(135deg, #0284c7, #0369a1);
+	background: linear-gradient(135deg, var(--sso-accent), var(--sso-accent-hover));
 	color: #ffffff;
 	font-size: 0.72rem;
 	font-weight: 900;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
+	box-shadow: 0 4px 14px rgba(var(--sso-accent-rgb), 0.3);
 }
 
 .admin-nav__actions {
@@ -108,10 +108,10 @@ html[data-theme="dark"] .admin-nav__brand-title {
 	transition: color 160ms ease;
 }
 
-.admin-back-btn:hover { color: #0284c7; }
+.admin-back-btn:hover { color: var(--sso-accent); }
 
 html[data-theme="dark"] .admin-back-btn { color: #cbd5e1; }
-html[data-theme="dark"] .admin-back-btn:hover { color: #38bdf8; }
+html[data-theme="dark"] .admin-back-btn:hover { color: var(--sso-accent-bright); }
 
 /* ═══════════════════════════════════════════════
    Hero Banner (mirrors dashboard-hero)
@@ -121,7 +121,7 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #38bdf8; }
 	overflow: hidden;
 	padding: 10px clamp(18px, 3vw, 42px) 10px;
 	background:
-		linear-gradient(135deg, #0b1329 0%, #1e293b 45%, #0284c7 100%),
+		linear-gradient(135deg, #0b1329 0%, #1e293b 45%, var(--sso-accent) 100%),
 		linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
 		linear-gradient(0deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
 	background-size: auto, 36px 36px, 36px 36px;
@@ -134,7 +134,7 @@ html[data-theme="dark"] .admin-back-btn:hover { color: #38bdf8; }
 	position: absolute;
 	inset: auto -10% -42% -10%;
 	height: 60%;
-	background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.18), transparent 66%);
+	background: radial-gradient(ellipse at center, rgba(var(--sso-accent-bright-rgb), 0.18), transparent 66%);
 	pointer-events: none;
 }
 
@@ -333,16 +333,16 @@ html[data-theme="dark"] .admin-tab.admin-tab--active:not(.admin-tab--computer) {
 
 /* ── Computers tab ACTIVE — blue theme ── */
 .admin-tab.admin-tab--computer.admin-tab--active {
-	color: #0284c7;
-	border-bottom-color: #0284c7;
-	background: rgba(2,132,199,0.08);
+	color: var(--sso-accent);
+	border-bottom-color: var(--sso-accent);
+	background: rgba(var(--sso-accent-rgb),0.08);
 	font-weight: 900;
 }
 
 html[data-theme="dark"] .admin-tab.admin-tab--computer.admin-tab--active {
-	color: #38bdf8;
-	border-bottom-color: #38bdf8;
-	background: rgba(56,189,248,0.10);
+	color: var(--sso-accent-bright);
+	border-bottom-color: var(--sso-accent-bright);
+	background: rgba(var(--sso-accent-bright-rgb),0.10);
 }
 
 /* Tab badge pill */
@@ -377,13 +377,13 @@ html[data-theme="dark"] .admin-tab.admin-tab--active:not(.admin-tab--computer) .
 
 /* Badge — Computers tab active */
 .admin-tab.admin-tab--computer.admin-tab--active .admin-tab__badge--computer {
-	background: rgba(2,132,199,0.15);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb),0.15);
+	color: var(--sso-accent);
 }
 
 html[data-theme="dark"] .admin-tab.admin-tab--computer.admin-tab--active .admin-tab__badge--computer {
-	background: rgba(56,189,248,0.18);
-	color: #38bdf8;
+	background: rgba(var(--sso-accent-bright-rgb),0.18);
+	color: var(--sso-accent-bright);
 }
 
 
@@ -1174,15 +1174,15 @@ html[data-theme="dark"] .admin-expiry-soon {
 
 /* OK: > 30 days — teal/green */
 .admin-expiry-ok {
-	background: rgba(15, 118, 110, 0.08);
-	border: 1px solid rgba(15, 118, 110, 0.24);
-	color: #0f766e;
+	background: rgba(var(--sso-accent-rgb), 0.08);
+	border: 1px solid rgba(var(--sso-accent-rgb), 0.24);
+	color: var(--sso-accent);
 }
 
 html[data-theme="dark"] .admin-expiry-ok {
-	background: rgba(45, 212, 191, 0.10);
-	border-color: rgba(45, 212, 191, 0.26);
-	color: #2dd4bf;
+	background: rgba(var(--sso-accent-bright-rgb), 0.10);
+	border-color: rgba(var(--sso-accent-bright-rgb), 0.26);
+	color: var(--sso-accent-bright);
 }
 
 /* Never expires — neutral grey */
@@ -1615,21 +1615,21 @@ html[data-theme="dark"] .admin-tab-bar {
 
 /* Computer tab uses teal accent */
 .admin-tab--computer:hover {
-	background: rgba(14, 165, 233, 0.06);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb), 0.06);
+	color: var(--sso-accent);
 }
 
 .admin-tab--computer.admin-tab--active {
-	background: rgba(14, 165, 233, 0.08) !important;
-	color: #0284c7 !important;
-	border-bottom-color: #0ea5e9 !important;
+	background: rgba(var(--sso-accent-rgb), 0.08) !important;
+	color: var(--sso-accent) !important;
+	border-bottom-color: var(--sso-accent) !important;
 }
 
 html[data-theme="dark"] .admin-tab { color: #94a3b8; }
 html[data-theme="dark"] .admin-tab:hover { background: rgba(239, 68, 68, 0.07); color: #f87171; }
 html[data-theme="dark"] .admin-tab--active { color: #f87171 !important; border-bottom-color: #ef4444 !important; background: rgba(239, 68, 68, 0.08) !important; }
-html[data-theme="dark"] .admin-tab--computer:hover { background: rgba(14, 165, 233, 0.08); color: #38bdf8; }
-html[data-theme="dark"] .admin-tab--computer.admin-tab--active { color: #38bdf8 !important; border-bottom-color: #0ea5e9 !important; background: rgba(14, 165, 233, 0.10) !important; }
+html[data-theme="dark"] .admin-tab--computer:hover { background: rgba(var(--sso-accent-rgb), 0.08); color: var(--sso-accent-bright); }
+html[data-theme="dark"] .admin-tab--computer.admin-tab--active { color: var(--sso-accent-bright) !important; border-bottom-color: var(--sso-accent) !important; background: rgba(var(--sso-accent-rgb), 0.10) !important; }
 
 /* Tab count badge pill */
 .admin-tab__badge {
@@ -1648,57 +1648,57 @@ html[data-theme="dark"] .admin-tab--computer.admin-tab--active { color: #38bdf8 
 }
 
 .admin-tab__badge--computer {
-	background: rgba(14, 165, 233, 0.12);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb), 0.12);
+	color: var(--sso-accent);
 }
 
 html[data-theme="dark"] .admin-tab__badge { background: rgba(239, 68, 68, 0.15); color: #f87171; }
-html[data-theme="dark"] .admin-tab__badge--computer { background: rgba(14, 165, 233, 0.15); color: #38bdf8; }
+html[data-theme="dark"] .admin-tab__badge--computer { background: rgba(var(--sso-accent-rgb), 0.15); color: var(--sso-accent-bright); }
 
 /* Computer table — teal header accent instead of red */
 .admin-table--computers.p-datatable .p-datatable-thead > tr > th {
 	background: #f0f9ff;
 	color: #075985;
-	border-bottom: 2px solid #0ea5e9;
+	border-bottom: 2px solid var(--sso-accent);
 }
 
 html[data-theme="dark"] .admin-table--computers.p-datatable .p-datatable-thead > tr > th {
 	background: #082032;
 	color: #7dd3fc;
-	border-bottom-color: #0ea5e9;
+	border-bottom-color: var(--sso-accent);
 }
 
 .admin-table--computers.p-datatable .p-datatable-tbody > tr:nth-child(even) {
-	background: rgba(14, 165, 233, 0.025);
+	background: rgba(var(--sso-accent-rgb), 0.025);
 }
 
 .admin-table--computers.p-datatable .p-datatable-tbody > tr:hover > td {
-	background: rgba(14, 165, 233, 0.05) !important;
+	background: rgba(var(--sso-accent-rgb), 0.05) !important;
 }
 
-.admin-table--computers.p-datatable .p-sortable-column-icon { color: #0ea5e9; }
+.admin-table--computers.p-datatable .p-sortable-column-icon { color: var(--sso-accent); }
 .admin-table--computers.p-datatable .p-paginator .p-paginator-page.p-highlight {
-	background: #0ea5e9;
-	border-color: #0ea5e9;
+	background: var(--sso-accent);
+	border-color: var(--sso-accent);
 }
 
 /* Computer action button — uses teal hover */
 .admin-action-trigger--computer.p-button:hover,
 .admin-action-trigger--computer.p-button:focus {
-	background: rgba(14, 165, 233, 0.07) !important;
-	border-color: rgba(14, 165, 233, 0.42) !important;
-	color: #0284c7 !important;
+	background: rgba(var(--sso-accent-rgb), 0.07) !important;
+	border-color: rgba(var(--sso-accent-rgb), 0.42) !important;
+	color: var(--sso-accent) !important;
 }
 
 /* Computer name icon — override red icon circle with teal */
 .admin-table--computers .admin-name-cell i.pi-desktop {
-	background: rgba(14, 165, 233, 0.10);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb), 0.10);
+	color: var(--sso-accent);
 }
 
 /* Computer dialog header — teal gradient */
 .admin-dialog--computer .p-dialog-header {
-	background: linear-gradient(135deg, #0c4a6e, #0369a1) !important;
+	background: linear-gradient(135deg, #0c4a6e, var(--sso-accent-hover)) !important;
 }
 
 html[data-theme="dark"] .admin-dialog--computer .p-dialog-header {
@@ -1733,7 +1733,7 @@ html[data-theme="dark"] .admin-dialog--computer .p-dialog-header {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	color: #38bdf8;
+	color: var(--sso-accent-bright);
 }
 
 .admin-bulk-bar__actions {
@@ -2047,16 +2047,16 @@ html[data-theme="dark"] .shutdown-type-btn--active-restart {
 .software-repo-panel {
 	margin: 0 0 16px;
 	border-radius: 12px;
-	border: 1px solid rgba(2, 132, 199, 0.15);
+	border: 1px solid rgba(var(--sso-accent-rgb), 0.15);
 	background: rgba(255, 255, 255, 0.92);
 	backdrop-filter: blur(12px);
 	overflow: hidden;
-	box-shadow: 0 4px 24px rgba(2, 132, 199, 0.06);
+	box-shadow: 0 4px 24px rgba(var(--sso-accent-rgb), 0.06);
 }
 
 html[data-theme="dark"] .software-repo-panel {
 	background: rgba(15, 23, 42, 0.72);
-	border-color: rgba(56, 189, 248, 0.12);
+	border-color: rgba(var(--sso-accent-bright-rgb), 0.12);
 }
 
 .software-repo-header {
@@ -2069,11 +2069,11 @@ html[data-theme="dark"] .software-repo-panel {
 }
 
 .software-repo-header:hover {
-	background: rgba(2, 132, 199, 0.04);
+	background: rgba(var(--sso-accent-rgb), 0.04);
 }
 
 html[data-theme="dark"] .software-repo-header:hover {
-	background: rgba(56, 189, 248, 0.06);
+	background: rgba(var(--sso-accent-bright-rgb), 0.06);
 }
 
 html[data-theme="dark"] .software-repo-header span {
@@ -2085,20 +2085,20 @@ html[data-theme="dark"] .software-repo-header span {
 	align-items: center;
 	padding: 3px 10px;
 	border-radius: 20px;
-	background: rgba(2, 132, 199, 0.10);
-	color: #0284c7 !important;
+	background: rgba(var(--sso-accent-rgb), 0.10);
+	color: var(--sso-accent) !important;
 	font-size: 0.74rem;
 	font-weight: 700;
 }
 
 html[data-theme="dark"] .software-repo-badge {
-	background: rgba(56, 189, 248, 0.12);
-	color: #38bdf8 !important;
+	background: rgba(var(--sso-accent-bright-rgb), 0.12);
+	color: var(--sso-accent-bright) !important;
 }
 
 .software-repo-body {
 	padding: 0 18px 16px;
-	border-top: 1px solid rgba(2, 132, 199, 0.08);
+	border-top: 1px solid rgba(var(--sso-accent-rgb), 0.08);
 }
 
 .software-repo-toolbar {
@@ -2114,19 +2114,19 @@ html[data-theme="dark"] .software-repo-badge {
 	gap: 8px;
 	padding: 8px 16px;
 	border-radius: 8px;
-	background: linear-gradient(135deg, #0284c7, #0369a1);
+	background: linear-gradient(135deg, var(--sso-accent), var(--sso-accent-hover));
 	color: #fff;
 	font-size: 0.82rem;
 	font-weight: 700;
 	cursor: pointer;
 	border: 0;
 	transition: transform 150ms ease, background 150ms ease;
-	box-shadow: 0 4px 16px rgba(2, 132, 199, 0.22);
+	box-shadow: 0 4px 16px rgba(var(--sso-accent-rgb), 0.22);
 }
 
 .software-upload-btn:hover {
 	transform: translateY(-1px);
-	background: linear-gradient(135deg, #0369a1, #075985);
+	background: linear-gradient(135deg, var(--sso-accent-hover), #075985);
 }
 
 .software-refresh-btn {
@@ -2135,24 +2135,24 @@ html[data-theme="dark"] .software-repo-badge {
 	gap: 6px;
 	padding: 8px 14px;
 	border-radius: 8px;
-	background: rgba(2, 132, 199, 0.08);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb), 0.08);
+	color: var(--sso-accent);
 	font-size: 0.82rem;
 	font-weight: 700;
 	cursor: pointer;
-	border: 1px solid rgba(2, 132, 199, 0.18);
+	border: 1px solid rgba(var(--sso-accent-rgb), 0.18);
 	transition: all 150ms ease;
 }
 
 .software-refresh-btn:hover {
-	background: rgba(2, 132, 199, 0.14);
-	border-color: rgba(2, 132, 199, 0.3);
+	background: rgba(var(--sso-accent-rgb), 0.14);
+	border-color: rgba(var(--sso-accent-rgb), 0.3);
 }
 
 html[data-theme="dark"] .software-refresh-btn {
-	background: rgba(56, 189, 248, 0.08);
-	border-color: rgba(56, 189, 248, 0.18);
-	color: #38bdf8;
+	background: rgba(var(--sso-accent-bright-rgb), 0.08);
+	border-color: rgba(var(--sso-accent-bright-rgb), 0.18);
+	color: var(--sso-accent-bright);
 }
 
 .software-repo-empty {
@@ -2182,18 +2182,18 @@ html[data-theme="dark"] .software-refresh-btn {
 	padding: 10px 14px;
 	border-radius: 10px;
 	background: rgba(248, 250, 252, 0.8);
-	border: 1px solid rgba(2, 132, 199, 0.10);
+	border: 1px solid rgba(var(--sso-accent-rgb), 0.10);
 	transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .software-repo-card:hover {
-	border-color: rgba(2, 132, 199, 0.28);
-	box-shadow: 0 4px 16px rgba(2, 132, 199, 0.08);
+	border-color: rgba(var(--sso-accent-rgb), 0.28);
+	box-shadow: 0 4px 16px rgba(var(--sso-accent-rgb), 0.08);
 }
 
 html[data-theme="dark"] .software-repo-card {
 	background: rgba(30, 41, 59, 0.6);
-	border-color: rgba(56, 189, 248, 0.10);
+	border-color: rgba(var(--sso-accent-bright-rgb), 0.10);
 }
 
 .software-repo-card__icon {
@@ -2203,15 +2203,15 @@ html[data-theme="dark"] .software-repo-card {
 	width: 38px;
 	height: 38px;
 	border-radius: 8px;
-	background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(14, 165, 233, 0.10));
-	color: #0284c7;
+	background: linear-gradient(135deg, rgba(var(--sso-accent-rgb), 0.14), rgba(var(--sso-accent-rgb), 0.10));
+	color: var(--sso-accent);
 	font-size: 1.1rem;
 	flex-shrink: 0;
 }
 
 html[data-theme="dark"] .software-repo-card__icon {
-	background: rgba(56, 189, 248, 0.12);
-	color: #38bdf8;
+	background: rgba(var(--sso-accent-bright-rgb), 0.12);
+	color: var(--sso-accent-bright);
 }
 
 .software-repo-card__info {
@@ -2267,11 +2267,11 @@ html[data-theme="dark"] .software-repo-card__info span {
 /* ── Bulk Install / Update Buttons ─────────────────────────────────── */
 
 .admin-bulk-btn--install {
-	background: rgba(2, 132, 199, 0.15);
-	border-color: rgba(2, 132, 199, 0.4);
-	color: #0ea5e9;
+	background: rgba(var(--sso-accent-rgb), 0.15);
+	border-color: rgba(var(--sso-accent-rgb), 0.4);
+	color: var(--sso-accent);
 }
-.admin-bulk-btn--install:hover { background: #0284c7; color: #fff; }
+.admin-bulk-btn--install:hover { background: var(--sso-accent); color: #fff; }
 
 .admin-bulk-btn--updates {
 	background: rgba(16, 185, 129, 0.15);
@@ -2342,8 +2342,8 @@ html[data-theme="dark"] .update-severity--unspecified { background: rgba(148, 16
 }
 
 .update-result--inprogress {
-	background: rgba(2, 132, 199, 0.12);
-	color: #0284c7;
+	background: rgba(var(--sso-accent-rgb), 0.12);
+	color: var(--sso-accent);
 }
 
 .update-result--aborted,
@@ -2360,5 +2360,5 @@ html[data-theme="dark"] .update-severity--unspecified { background: rgba(148, 16
 
 html[data-theme="dark"] .update-result--succeeded           { background: rgba(22, 163, 74, 0.16);  color: #4ade80; }
 html[data-theme="dark"] .update-result--failed              { background: rgba(220, 38, 38, 0.16);  color: #f87171; }
-html[data-theme="dark"] .update-result--inprogress          { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+html[data-theme="dark"] .update-result--inprogress          { background: rgba(var(--sso-accent-bright-rgb), 0.16); color: var(--sso-accent-bright); }
 html[data-theme="dark"] .update-result--succeededwitherrors  { background: rgba(234, 179, 8, 0.16); color: #fbbf24; }

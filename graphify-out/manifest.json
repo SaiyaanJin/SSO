@@ -1,0 +1,776 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1796194011.3115392,
+    "seen": 1796274120.7803595,
+    "ast_hash": "006012ec5a3dce23a1175d927b6408ad",
+    "semantic_hash": ""
+  },
+  "analyze_hr_portal.py": {
+    "mtime": 1787810617.0586615,
+    "seen": 1796274120.7803595,
+    "ast_hash": "9458ced3fd5218d5b4c5a4e62cead4c6",
+    "semantic_hash": ""
+  },
+  "download_all_useful_info_files.py": {
+    "mtime": 1787811938.4346275,
+    "seen": 1796274120.7803595,
+    "ast_hash": "5f9fc057646762debd7f1162317d651e",
+    "semantic_hash": ""
+  },
+  "download_hr_info_pages.py": {
+    "mtime": 1787810627.175299,
+    "seen": 1796274120.7803595,
+    "ast_hash": "21dc56bbe540fad4f6a5f950bd6df83a",
+    "semantic_hash": ""
+  },
+  "extract_provisions.py": {
+    "mtime": 1787809908.789127,
+    "seen": 1796274120.7803595,
+    "ast_hash": "e9f41131d93cb2cea1ffc17a40127e56",
+    "semantic_hash": ""
+  },
+  "fast_extract_provisions.py": {
+    "mtime": 1787809943.6931198,
+    "seen": 1796274120.7803595,
+    "ast_hash": "7eb35520d107bf3b40fa2e3aaba3abec",
+    "semantic_hash": ""
+  },
+  "parse_circulars.py": {
+    "mtime": 1787809899.7779572,
+    "seen": 1796274120.7803595,
+    "ast_hash": "7d79b79a986bd426c9e713db62a0a1a9",
+    "semantic_hash": ""
+  },
+  "parse_hr_downloads.py": {
+    "mtime": 1787810652.8006105,
+    "seen": 1796274120.7803595,
+    "ast_hash": "356be76f149c1014f3f8ae3cab5a8ab5",
+    "semantic_hash": ""
+  },
+  "scrape_hr_portal.py": {
+    "mtime": 1787810606.3853967,
+    "seen": 1796274120.7803595,
+    "ast_hash": "3c4a26f4e6e2886d1739fb4baa9db437",
+    "semantic_hash": ""
+  },
+  "setup_autostart.ps1": {
+    "mtime": 1785843915.64815,
+    "seen": 1796274120.7803595,
+    "ast_hash": "121b8031718cc7cb03859434910e2062",
+    "semantic_hash": ""
+  },
+  "sso_be/conference_booking.py": {
+    "mtime": 1787569626.7503994,
+    "seen": 1796274120.7803595,
+    "ast_hash": "747e2d2390226bfd0ba1107ba77bcb20",
+    "semantic_hash": ""
+  },
+  "sso_be/ldapcode.py": {
+    "mtime": 1789385187.4735613,
+    "seen": 1796274120.7803595,
+    "ast_hash": "cea306096dc7e6a47ed4782d04471aa3",
+    "semantic_hash": ""
+  },
+  "sso_be/leave_management.py": {
+    "mtime": 1789533653.9885533,
+    "seen": 1796274120.7803595,
+    "ast_hash": "3c0f0b27d2fc7df65fefb2b1affd3610",
+    "semantic_hash": ""
+  },
+  "sso_be/mail_config.py": {
+    "mtime": 1786960394.0934212,
+    "seen": 1796274120.7803595,
+    "ast_hash": "11847ffaf89276b6fc12285e6c0cd285",
+    "semantic_hash": ""
+  },
+  "sso_be/ps_scripts/deploy_pswindowsupdate.ps1": {
+    "mtime": 1787199234.5464067,
+    "seen": 1796274120.7803595,
+    "ast_hash": "7da3168d1e54f41d25781f006d25c5ea",
+    "semantic_hash": ""
+  },
+  "sso_be/ps_scripts/enable_winrm_targets.ps1": {
+    "mtime": 1787199225.2398162,
+    "seen": 1796274120.7803595,
+    "ast_hash": "7573a82b911943a654d36222746b1003",
+    "semantic_hash": ""
+  },
+  "sso_be/ps_scripts/install_software.ps1": {
+    "mtime": 1787199240.8215947,
+    "seen": 1796274120.7803595,
+    "ast_hash": "25d0447921cf9b9b4b0dcf3b9053a868",
+    "semantic_hash": ""
+  },
+  "sso_be/ps_scripts/install_updates.ps1": {
+    "mtime": 1787199249.4985023,
+    "seen": 1796274120.7803595,
+    "ast_hash": "9eae7e8d48dfec779fc7a0ec2539530d",
+    "semantic_hash": ""
+  },
+  "sso_be/ps_scripts/scan_updates.ps1": {
+    "mtime": 1787199247.489859,
+    "seen": 1796274120.7803595,
+    "ast_hash": "80f5ce77444cd20a80e261ca1ec0698c",
+    "semantic_hash": ""
+  },
+  "sso_be/temp.py": {
+    "mtime": 1778500780.4820707,
+    "seen": 1796274120.7803595,
+    "ast_hash": "ae65e907bec91097ec522a2b97229046",
+    "semantic_hash": ""
+  },
+  "sso_be/test2.py": {
+    "mtime": 1781067298.3743534,
+    "seen": 1796274120.7803595,
+    "ast_hash": "56f781a6959b5686a0f1eb6d77d50490",
+    "semantic_hash": ""
+  },
+  "sso_be/test_adsi.py": {
+    "mtime": 1781067283.6083865,
+    "seen": 1796274120.7803595,
+    "ast_hash": "084f31a10f5db0b314ab9b4d7d5731d9",
+    "semantic_hash": ""
+  },
+  "sso_be/tests/test_leave_management.py": {
+    "mtime": 1789385289.6893272,
+    "seen": 1796274120.7803595,
+    "ast_hash": "5b40c600bee491673b71049e6ffb318d",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/circulars_index.json": {
+    "mtime": 1787809905.7383335,
+    "seen": 1796274120.7803595,
+    "ast_hash": "c5c5bc8a11cc756b9527bf11d1cc1fae",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/executive_level_provisions.json": {
+    "mtime": 1787810692.6339896,
+    "seen": 1796274120.7803595,
+    "ast_hash": "a3a1e711f43da47ad491ed83209604f7",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/extracted_provisions_summary.json": {
+    "mtime": 1787809944.2675078,
+    "seen": 1796274120.7803595,
+    "ast_hash": "8edc3f11cda63f7a832579926225aac0",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/latest_provisions_db.json": {
+    "mtime": 1787809950.1871028,
+    "seen": 1796274120.7803595,
+    "ast_hash": "6a3a367a9357931dd37edf2c1aa61475",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/official_hr_portal_parsed.json": {
+    "mtime": 1787810660.705734,
+    "seen": 1796274120.7803595,
+    "ast_hash": "bb59f7d1dcfba64b9f1b0f32a4a873cf",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/site_visit_count.json": {
+    "mtime": 1796275036.901083,
+    "seen": 1796275126.464227,
+    "ast_hash": "78b0d3c91bde2c945549ef0c17356249",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_custom_apps.json": {
+    "mtime": 1787207108.9523003,
+    "seen": 1796274120.7803595,
+    "ast_hash": "8dc9cf4d23059d32cae7162bc55918be",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_custom_quick_links.json": {
+    "mtime": 1788754373.4170902,
+    "seen": 1796274120.7803595,
+    "ast_hash": "1b75b6ee715ef59dd6a54bf89435d73e",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_deleted_static_apps.json": {
+    "mtime": 1787823098.2814994,
+    "seen": 1796274120.7803595,
+    "ast_hash": "09c6c7dee34cab2ef9bcf4abd31e7f41",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_deleted_static_quick_links.json": {
+    "mtime": 1788754373.4170902,
+    "seen": 1796274120.7803595,
+    "ast_hash": "d751713988987e9331980363e24189ce",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_modified_static_quick_links.json": {
+    "mtime": 1788754373.4170902,
+    "seen": 1796274120.7803595,
+    "ast_hash": "3f6aa4ea08269877b4277dc767e7564b",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/useful_info_index.json": {
+    "mtime": 1787812132.514856,
+    "seen": 1796274120.7803595,
+    "ast_hash": "c68a69ab67660704564aade1652046b2",
+    "semantic_hash": ""
+  },
+  "sso_fe/package.json": {
+    "mtime": 1796192912.3100622,
+    "seen": 1796274120.7803595,
+    "ast_hash": "c0e9b73ee503cf8f85188d264d389aa2",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/manifest.json": {
+    "mtime": 1742902094.276623,
+    "seen": 1796274120.7803595,
+    "ast_hash": "89be60895176466398d53bd4a693d9f6",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/AdminConsole.js": {
+    "mtime": 1796273074.6930642,
+    "seen": 1796274120.7803595,
+    "ast_hash": "9e8ac26954a2efdb81fa12e0343081c4",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/App.js": {
+    "mtime": 1796272546.6506226,
+    "seen": 1796274120.7803595,
+    "ast_hash": "17ab43d52f9428788d89a9f06b650f0e",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/App.test.js": {
+    "mtime": 1742902094.276623,
+    "seen": 1796274120.7803595,
+    "ast_hash": "83ca979af0e840672a4aa673b0c7be01",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/AppCard.js": {
+    "mtime": 1796272562.7174966,
+    "seen": 1796274120.7803595,
+    "ast_hash": "6c4c575b6436e72456927a381cc35c9a",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/CircularsPage.js": {
+    "mtime": 1796273074.6900556,
+    "seen": 1796274120.7803595,
+    "ast_hash": "4b6b2e9b66fe568554ddbbe75dc1195a",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/Dashboard.js": {
+    "mtime": 1796275088.905029,
+    "seen": 1796275126.4662278,
+    "ast_hash": "6c6b3acf7eb66524393484812e8338dd",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/LoginPage.js": {
+    "mtime": 1796275088.960755,
+    "seen": 1796275126.4662278,
+    "ast_hash": "a098391064e2c6b4a78f041bbac639bf",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/ResetPassword.js": {
+    "mtime": 1796273088.280229,
+    "seen": 1796274120.7803595,
+    "ast_hash": "9663cdb57ff490ffef7868c4f63a4514",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/components/MenuButton.js": {
+    "mtime": 1796272538.4342732,
+    "seen": 1796274120.7808666,
+    "ast_hash": "4d5e7d0726937678019d92f8b31bcb22",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/components/NightSky.js": {
+    "mtime": 1796275095.9725733,
+    "seen": 1796275126.4662278,
+    "ast_hash": "b0ec6917492bd59d770336ca6124a6a6",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/components/ThemeContext.js": {
+    "mtime": 1796272538.3662724,
+    "seen": 1796274120.7808666,
+    "ast_hash": "f071b548faabe74b6f4f71a95713f526",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/AvatarStack.js": {
+    "mtime": 1787553938.066954,
+    "seen": 1796274120.7808666,
+    "ast_hash": "f2b8b266f16503f1ff92d745ba8898ba",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/BookingCard.js": {
+    "mtime": 1787555048.3178616,
+    "seen": 1796274120.7808666,
+    "ast_hash": "5fb8f2dad34a8175b38cbe573295eeaf",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/BookingDetailsDrawer.js": {
+    "mtime": 1787569689.654382,
+    "seen": 1796274120.7808666,
+    "ast_hash": "3be6d8cf569784783f3541f7fece0fda",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/BookingWizard.js": {
+    "mtime": 1787554964.0993674,
+    "seen": 1796274120.7808666,
+    "ast_hash": "d9f42c8d669d035c7165558832ab6973",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/ConferenceBookingPage.js": {
+    "mtime": 1796273074.6970577,
+    "seen": 1796274120.7808821,
+    "ast_hash": "5d1ea500e2da513ad54ef5cd2b06df57",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/EmployeeDirectory.js": {
+    "mtime": 1787554021.9451632,
+    "seen": 1796274120.7808821,
+    "ast_hash": "02cf355c396f99ccfe7d6f6306833eb9",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/RoomStatusCard.js": {
+    "mtime": 1787565218.909803,
+    "seen": 1796274120.7808895,
+    "ast_hash": "11e43b3af3687d0b7e3b64cfef945868",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/StatusBadge.js": {
+    "mtime": 1787553929.2314534,
+    "seen": 1796274120.7808895,
+    "ast_hash": "b0714caf14f5acf205186e978e94fe40",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/api.js": {
+    "mtime": 1787552182.5105076,
+    "seen": 1796274120.7808895,
+    "ast_hash": "a63af56becd819bb8e28c55099b11b43",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/conference/utils.js": {
+    "mtime": 1787555328.7320304,
+    "seen": 1796274120.7808895,
+    "ast_hash": "329de06ee1f8ec7019f567b9ccd2ab26",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/hrdEmployeeData.json": {
+    "mtime": 1788350543.1655326,
+    "seen": 1796274120.7808895,
+    "ast_hash": "a18b84a4b79f0366e997547574cdbb22",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/index.js": {
+    "mtime": 1796193061.1306045,
+    "seen": 1796274120.7808895,
+    "ast_hash": "3ba2709d976211b9fab4bf7725f2b351",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/ApprovalQueue.js": {
+    "mtime": 1789447099.5323884,
+    "seen": 1796274120.7808895,
+    "ast_hash": "2ad77e6e9d8e379238c2f2875405ccfd",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/ApprovalTimeline.js": {
+    "mtime": 1789387910.1751778,
+    "seen": 1796274120.7808895,
+    "ast_hash": "9f061161e7ce900697953053029ffe43",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/CalendarFilters.js": {
+    "mtime": 1789445855.0340424,
+    "seen": 1796274120.7808895,
+    "ast_hash": "25f34d38ba314ba3bd2407802ce229a8",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/CalendarLegend.js": {
+    "mtime": 1789445861.698171,
+    "seen": 1796274120.7808895,
+    "ast_hash": "9420ca02ef3cb289b1b26d121e93a808",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/DateRangeCalendar.js": {
+    "mtime": 1789445801.7014437,
+    "seen": 1796274120.7808895,
+    "ast_hash": "33fe5741c085dc60f20415a83b756039",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/EmployeeChip.js": {
+    "mtime": 1789445777.5277355,
+    "seen": 1796274120.7808895,
+    "ast_hash": "8bad06c98d5c055414231bd9618781bd",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveAdminSettings.js": {
+    "mtime": 1789445887.0868568,
+    "seen": 1796274120.7808895,
+    "ast_hash": "3e9f5879486fe08f1f745368219a962b",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveApplicationForm.js": {
+    "mtime": 1789530964.1000097,
+    "seen": 1796274120.7808895,
+    "ast_hash": "190437f9a37bec5075e93954fb646a9d",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveCalendar.js": {
+    "mtime": 1789447176.4581397,
+    "seen": 1796274120.7808895,
+    "ast_hash": "3548f1b612d120811f6542cd58c9e839",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveDashboard.js": {
+    "mtime": 1789534304.7854052,
+    "seen": 1796274120.7808895,
+    "ast_hash": "79764927b2d6adf203e366b2aa99ef16",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveDetailsDrawer.js": {
+    "mtime": 1789447863.9125438,
+    "seen": 1796274120.7808895,
+    "ast_hash": "82f24bf919cb4ff9a553f127f7489b34",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveHistoryTable.js": {
+    "mtime": 1789447919.7277775,
+    "seen": 1796274120.7808895,
+    "ast_hash": "ab3e45214b8b5325d082fd979220011c",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeavePage.js": {
+    "mtime": 1796273074.6940572,
+    "seen": 1796274120.7808895,
+    "ast_hash": "51f91dbdd16ec2446cd4084a945d5a1a",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/LeaveTypeBadge.js": {
+    "mtime": 1789387900.1812696,
+    "seen": 1796274120.7808895,
+    "ast_hash": "349aa8d309c885007ea0f4a24cf47fce",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/NotificationBell.js": {
+    "mtime": 1789445876.4408143,
+    "seen": 1796274120.7808895,
+    "ast_hash": "7dc89e464faa03da5d342670d0e10700",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/PriorityBadge.js": {
+    "mtime": 1789447064.161389,
+    "seen": 1796274120.7808895,
+    "ast_hash": "6947f922581c8621056d658b4e44d2c4",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/StatusBadge.js": {
+    "mtime": 1789445909.1116872,
+    "seen": 1796274120.7808895,
+    "ast_hash": "726aca54ca312acb49a8f789e9d77596",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/TeamAvailability.js": {
+    "mtime": 1789388046.4086373,
+    "seen": 1796274120.7808895,
+    "ast_hash": "764265d538a6568c7f79f4f1eddd1a9c",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/__tests__/EmployeeChip.test.js": {
+    "mtime": 1789385910.7707672,
+    "seen": 1796274120.7808895,
+    "ast_hash": "9e9c6f2b7b55c2b12d4a7e3fed32ef42",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/__tests__/PriorityBadge.test.js": {
+    "mtime": 1789447186.7752395,
+    "seen": 1796274120.7808895,
+    "ast_hash": "baccae28372f27b1794ee6a7d4a24e5f",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/__tests__/StatusBadge.test.js": {
+    "mtime": 1789388217.2349472,
+    "seen": 1796274120.7808895,
+    "ast_hash": "b3852c6420e7adad85ce6e9711f9f812",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/__tests__/utils.test.js": {
+    "mtime": 1789385900.751443,
+    "seen": 1796274120.7808895,
+    "ast_hash": "ca686debf16216e5442c92c1028c7069",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/api.js": {
+    "mtime": 1789389389.768474,
+    "seen": 1796274120.7808895,
+    "ast_hash": "dfd78674724a8b976e5b534ab9d17773",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/leave/utils.js": {
+    "mtime": 1789447053.0207622,
+    "seen": 1796274120.7808895,
+    "ast_hash": "40e40df1e815d4f5b5a48a228e0e7161",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/reportWebVitals.js": {
+    "mtime": 1742902094.2786229,
+    "seen": 1796274120.7808895,
+    "ast_hash": "b528fd380de9b503eb5c84973639cca4",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/setupTests.js": {
+    "mtime": 1742902094.2796206,
+    "seen": 1796274120.7808895,
+    "ast_hash": "72158175c4ba432ede32a7c2ca4143e0",
+    "semantic_hash": ""
+  },
+  ".claude/CLAUDE.md": {
+    "mtime": 1796194011.3055449,
+    "seen": 1796274120.7808895,
+    "ast_hash": "9b31786b637be3c13978bec4c2330752",
+    "semantic_hash": ""
+  },
+  ".claude/skills/modern-ui/SKILL.md": {
+    "mtime": 1796192696.7268808,
+    "seen": 1796274120.7808895,
+    "ast_hash": "4ec74141f39da82a4cf163b888219481",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1796194011.3095381,
+    "seen": 1796274120.7808895,
+    "ast_hash": "dfe5fa7939121e96d61b54077cc9ab84",
+    "semantic_hash": ""
+  },
+  "hr_portal_main.html": {
+    "mtime": 1787810612.3758495,
+    "seen": 1796274120.7808895,
+    "ast_hash": "8d629d6b1cc516ae6edb5969939d7872",
+    "semantic_hash": ""
+  },
+  "sso_be/requirements.txt": {
+    "mtime": 1778584401.532938,
+    "seen": 1796274120.7808895,
+    "ast_hash": "56d1666b6eec2ec4a0c3cb9d12bdc2bf",
+    "semantic_hash": ""
+  },
+  "sso_fe/README.md": {
+    "mtime": 1742902094.2666223,
+    "seen": 1796274120.7808895,
+    "ast_hash": "2f0c86c0feeeb5a1fce9f61b90f0f596",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/index.html": {
+    "mtime": 1781069564.1604538,
+    "seen": 1796274120.7808895,
+    "ast_hash": "c52a6ac1c268198d5ff3841055dc8218",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/robots.txt": {
+    "mtime": 1742902094.276623,
+    "seen": 1796274120.7808895,
+    "ast_hash": "61c27d2cd39a713f7829422c3d9edcc7",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/dump.txt": {
+    "mtime": 1742902094.2786229,
+    "seen": 1796274120.7808895,
+    "ast_hash": "3525999b95312ec01a71428a6d690a7f",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/GI-Logo.png": {
+    "mtime": 1742902094.2746205,
+    "seen": 1796274120.7808895,
+    "ast_hash": "a112c0395ea9d3fe77e27baa1d123b80",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/GI-Logo1.png": {
+    "mtime": 1742902094.2746205,
+    "seen": 1796274120.7808895,
+    "ast_hash": "ed862ea5281970d232959396d5bfc8ff",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/SSO_back.png": {
+    "mtime": 1746516069.4445193,
+    "seen": 1796274120.7808895,
+    "ast_hash": "2c7811174a76ac54345a53dff3b192d1",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/logo192.png": {
+    "mtime": 1742902094.2756226,
+    "seen": 1796274120.7808895,
+    "ast_hash": "33dbdd0177549353eeeb785d02c294af",
+    "semantic_hash": ""
+  },
+  "sso_fe/public/logo512.png": {
+    "mtime": 1742902094.2756226,
+    "seen": 1796274120.7808895,
+    "ast_hash": "917515db74ea8d1aee6a246cfbcc0b45",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/logo.svg": {
+    "mtime": 1742902094.2786229,
+    "seen": 1796274120.7808895,
+    "ast_hash": "06e733283fa43d1dd57738cfc409adbd",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/CRMS.jpg": {
+    "mtime": 1745386299.8256361,
+    "seen": 1796274120.7808895,
+    "ast_hash": "b9ffb292808bae05f4a923a8494baee1",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Contracts.png": {
+    "mtime": 1742902094.2816205,
+    "seen": 1796274120.7808895,
+    "ast_hash": "4d487885026419b61fc68bdac20951f7",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Despatch.png": {
+    "mtime": 1742902094.2826245,
+    "seen": 1796274120.7808895,
+    "ast_hash": "1d32eaf40d2cd6282d2ec0dd31126a42",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Digital_Dairy.jpeg": {
+    "mtime": 1742902094.2836258,
+    "seen": 1796274120.7808895,
+    "ast_hash": "25753e924c1b2b2a9e87fd59b6e1e5c5",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Energy_Map.jpeg": {
+    "mtime": 1742902094.2866237,
+    "seen": 1796274120.7808895,
+    "ast_hash": "406029e8ff3537ab11dc1fc5f7b167db",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Feedback.jpg": {
+    "mtime": 1745386299.8285677,
+    "seen": 1796274120.7808895,
+    "ast_hash": "7f93202c1cea0c5c1a9e837e553096c8",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/GI-Nav1.jpg": {
+    "mtime": 1746526580.0529406,
+    "seen": 1796274120.7808895,
+    "ast_hash": "6403fe3462454d290d8471cd5abbc2fe",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/GI1.png": {
+    "mtime": 1742902094.2876215,
+    "seen": 1796274120.7808895,
+    "ast_hash": "9cdb18cdd50e4be80dc01ef30df28714",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/GILogo.png": {
+    "mtime": 1742902094.2886226,
+    "seen": 1796274120.7808895,
+    "ast_hash": "a92f63a5ae4b7c3d6b5fa054554e3622",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/HRD.jpeg": {
+    "mtime": 1742902094.2896225,
+    "seen": 1796274120.7808895,
+    "ast_hash": "329b5994d3df9a8513eda4a1891e1c9d",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/MDA.jpg": {
+    "mtime": 1755603791.166127,
+    "seen": 1796274120.7808895,
+    "ast_hash": "8927202608f110991b909595dbfb2d14",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/MDP.png": {
+    "mtime": 1742902094.290624,
+    "seen": 1796274120.7808895,
+    "ast_hash": "ce4e2e66734aaada6cbca0d7dbfc99c1",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/MIS.png": {
+    "mtime": 1742902094.2926235,
+    "seen": 1796274120.7808895,
+    "ast_hash": "01ecea33b13c3902a2daa3460f9a1a86",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/MorningPresntn.png": {
+    "mtime": 1742902094.2946212,
+    "seen": 1796274120.7808895,
+    "ast_hash": "f9db8b4047236e6a4cc3aa293c777d63",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/PM.png": {
+    "mtime": 1742902094.2956202,
+    "seen": 1796274120.7808895,
+    "ast_hash": "01f0410b2dc09f6eaae0b527f79a930d",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Phonebook.png": {
+    "mtime": 1742902094.2966208,
+    "seen": 1796274120.7808895,
+    "ast_hash": "0232a2e207efd5af288bf9aa221d584e",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Resource.jpeg": {
+    "mtime": 1742902094.2976215,
+    "seen": 1796274120.7808895,
+    "ast_hash": "da0e507fcb00ae6c1502597bebebd727",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/SSO_back.png": {
+    "mtime": 1746516069.4445193,
+    "seen": 1796274120.7808895,
+    "ast_hash": "2c7811174a76ac54345a53dff3b192d1",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/SVS.png": {
+    "mtime": 1742902094.3006208,
+    "seen": 1796274120.7808895,
+    "ast_hash": "0e31b46e5d4f6f7f824e7e3d5dd1fe67",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/Services.png": {
+    "mtime": 1742902094.3026612,
+    "seen": 1796274120.7808895,
+    "ast_hash": "e7e51d98312a07a077ef85b8588470be",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/dr.jpeg": {
+    "mtime": 1742902094.3056593,
+    "seen": 1796274120.7808895,
+    "ast_hash": "73f6e373fc4593b94127ad3d2b42ce11",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/grafana.jpg": {
+    "mtime": 1742902094.3066592,
+    "seen": 1796274120.7808895,
+    "ast_hash": "4bfda0c610e27ac97171a397d06684ce",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/grid-horizon.svg": {
+    "mtime": 1796275071.9083645,
+    "seen": 1796275126.4742277,
+    "ast_hash": "4c0082b2daa2abc2b771eff3165b3cd1",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/liveries.png": {
+    "mtime": 1742902094.3066592,
+    "seen": 1796274120.7808895,
+    "ast_hash": "5c1ccd0c56410da6fe924f2f5f4a478c",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/posoco1.png": {
+    "mtime": 1742902094.3076649,
+    "seen": 1796274120.7808895,
+    "ast_hash": "52da38e565034aba0480018594e9d04a",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/posocologo.png": {
+    "mtime": 1742902094.3076649,
+    "seen": 1796274120.7808895,
+    "ast_hash": "1bfb4739fff3669ad5199bbba914ca96",
+    "semantic_hash": ""
+  },
+  "sso_fe/src/staticFiles/voltage.png": {
+    "mtime": 1742902094.3096588,
+    "seen": 1796274120.7808895,
+    "ast_hash": "d0efcc30b6870535ddf1ee3f9e067575",
+    "semantic_hash": ""
+  },
+  "sso_fe/package-lock.json": {
+    "mtime": 1796192912.814005,
+    "seen": 1796274120.7808895,
+    "ast_hash": "186d02a78b7006cf63d33212790f2bc3",
+    "semantic_hash": ""
+  }
+}

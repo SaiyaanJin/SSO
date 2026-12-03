@@ -145,7 +145,7 @@ export default function CircularsPage() {
 	return (
 		<div className="circulars-container">
 			{/* Top Header Navbar */}
-			<header className="circulars-header">
+			<header className="circulars-header sso-banner">
 				<div className="circulars-brand">
 					<img src={GILogo} alt="Grid-India Logo" className="brand-logo" />
 					<div>

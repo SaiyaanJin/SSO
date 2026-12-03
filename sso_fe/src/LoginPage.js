@@ -3,8 +3,9 @@ import axios from "axios";
 import { jwtDecode as jwt_decode } from "jwt-decode";
 import { useNavigate, Link } from "react-router-dom";
 import GILogo from "./staticFiles/GILogo.png";
-import SSOBack from "./staticFiles/SSO_back.png";
+import { ThemeToggle } from "./components/ThemeContext.js";
 import "./LoginPage.css";
+import NightSky from "./components/NightSky.js";
 
 const SSO_API = "https://sso.erldc.in:5000";
 const PASSWORD_EXPIRY_WARNING_DAYS = 7;
@@ -160,17 +161,32 @@ function LoginApp() {
 	};
 
 	return (
-		<main
-			className="login-page"
-			style={{ backgroundImage: `linear-gradient(110deg, rgba(8, 22, 37, 0.9), rgba(7, 89, 83, 0.78), rgba(122, 55, 24, 0.62)), url(${SSOBack})` }}
-		>
+		<main className="login-page">
+			<div className="login-page__art" aria-hidden="true" />
+			<div className="login-page__veil" aria-hidden="true" />
+			<NightSky className="login-sky" stars={120} shooting={3} sparks={16} fireflies={26} />
+
+			<header className="login-topbar">
+				<span className="login-topbar__brand">
+					<span className="login-topbar__logo"><img src={GILogo} alt="Grid India" /></span>
+					<span className="login-topbar__divider" aria-hidden="true" />
+					<span className="login-topbar__text">
+						<strong>ERLDC</strong>
+						<span>Eastern Regional Load Dispatch Centre</span>
+					</span>
+				</span>
+				<ThemeToggle className="login-theme-btn" />
+			</header>
+
 			<div className="login-shell">
 				<section className="login-intro" aria-label="Portal identity">
-					<img src={GILogo} alt="Grid India" className="login-logo" />
-					<p className="login-eyebrow">ERLDC, Grid India</p>
-					<h1>Single Sign On</h1>
+					<p className="login-eyebrow">Grid-India Single Sign-On</p>
+					<h1>
+						One login for every
+						<span> ERLDC application.</span>
+					</h1>
 					<p className="login-copy">
-						Authorized access for ERLDC in-house grid operation applications.
+						Authorized access to ERLDC in-house grid operation, metering, analytics and HR applications.
 					</p>
 					<div className="login-assurance" aria-label="Security highlights">
 						<span>
@@ -194,8 +210,8 @@ function LoginApp() {
 							<i className="pi pi-user" aria-hidden="true" />
 						</span>
 						<div>
-							<h2>SSO Login</h2>
-							<p>Use your desktop credentials</p>
+							<h2>Sign in</h2>
+							<p>Use your desktop (Active Directory) credentials</p>
 						</div>
 					</div>
 

@@ -4,7 +4,7 @@
 	min-height: 100vh;
 	background-color: #f8fafc;
 	color: #0f172a;
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-family: var(--sso-font-body);
 }
 
 /* Header */
@@ -93,10 +93,10 @@
 }
 
 .cat-pill.active {
-	background: #0284c7;
+	background: var(--sso-accent);
 	color: #ffffff;
-	border-color: #0284c7;
-	box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
+	border-color: var(--sso-accent);
+	box-shadow: 0 2px 6px rgba(var(--sso-accent-rgb), 0.25);
 }
 
 /* List Meta */
@@ -129,7 +129,7 @@
 .circular-card:hover {
 	transform: translateY(-3px);
 	box-shadow: 0 8px 16px rgba(0,0,0,0.08);
-	border-color: #38bdf8;
+	border-color: var(--sso-accent-bright);
 }
 
 .card-top {
@@ -142,7 +142,7 @@
 .date-badge {
 	font-size: 0.78rem;
 	font-weight: 600;
-	color: #0369a1;
+	color: var(--sso-accent-hover);
 	background: #e0f2fe;
 	padding: 0.25rem 0.6rem;
 	border-radius: 6px;
@@ -229,14 +229,14 @@
 
 .level-btn:hover {
 	background: #f8fafc;
-	border-color: #0284c7;
+	border-color: var(--sso-accent);
 }
 
 .level-btn.active {
-	background: #0284c7;
+	background: var(--sso-accent);
 	color: #ffffff;
-	border-color: #0284c7;
-	box-shadow: 0 4px 10px rgba(2, 132, 199, 0.3);
+	border-color: var(--sso-accent);
+	box-shadow: 0 4px 10px rgba(var(--sso-accent-rgb), 0.3);
 }
 
 .lvl-code {
@@ -275,7 +275,7 @@
 
 .level-pill {
 	background: #e0f2fe;
-	color: #0369a1;
+	color: var(--sso-accent-hover);
 	font-size: 0.8rem;
 	font-weight: 700;
 	padding: 0.25rem 0.6rem;
@@ -332,7 +332,7 @@
 .prov-icon.purple { background: #8b5cf6; }
 .prov-icon.amber { background: #f59e0b; }
 .prov-icon.red { background: #ef4444; }
-.prov-icon.teal { background: #14b8a6; }
+.prov-icon.teal { background: var(--sso-accent-bright); }
 .prov-icon.indigo { background: #6366f1; }
 .prov-icon.pink { background: #ec4899; }
 

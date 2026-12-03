@@ -106,7 +106,7 @@ export default function LeavePage() {
 		<div className="lv-page">
 			<Toast ref={toastRef} position="top-right" />
 
-			<div className="lv-header">
+			<div className="lv-header sso-banner">
 				<div className="lv-header__title-row">
 					<div className="lv-header__icon-badge">
 						<CalendarPlus size={24} strokeWidth={2.2} />
