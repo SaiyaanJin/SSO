@@ -943,6 +943,48 @@ html[data-theme="dark"] .dx-search {
 	cursor: default;
 }
 
+/* Punch tile is a link: no underline, keep tile colours */
+.dx-tool--punch,
+.dx-tool--punch:hover,
+.dx-tool--punch:focus-visible {
+	color: var(--sso-ink);
+	text-decoration: none;
+}
+
+.dx-tool--punch:focus-visible {
+	outline: 3px solid var(--tone);
+	outline-offset: 2px;
+}
+
+/* "In 09:12 AM → Out 05:42 PM" line */
+/* Wraps "→ Out …" onto its own line when the tile is narrow */
+.dx-tool__text .dx-punch__times {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 6px;
+	overflow: visible;
+	white-space: normal;
+	color: var(--sso-ink-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.dx-punch__times b {
+	color: var(--sso-ink);
+	font-weight: 700;
+}
+
+.dx-tool__text .dx-punch__times > span {
+	overflow: visible;
+	color: inherit;
+	white-space: nowrap;
+}
+
+.dx-punch__times .pi {
+	color: var(--tone);
+	font-size: 0.6rem;
+}
+
 .dx-tool__icon {
 	display: inline-flex;
 	align-items: center;

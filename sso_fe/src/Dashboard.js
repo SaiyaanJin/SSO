@@ -309,6 +309,28 @@ const applications = [
 ];
 
 const SSO_API = "https://sso.erldc.in:5000";
+// AMS attendance page opened from the punch tile (user 00162)
+const AMS_ATTENDANCE_URL =
+	"https://ams.posoco.in/ams/emptype.ashx?EN=icnzlQz0esVTB97tFfbyhSPJMNaUwGgIS69ss3aQAT3LqixsF+5xLioJNYfPhCrQO4eg6SSCOCsg3qmDzseo/6uEtE1HNHLFvG1sdhaOy0BF71fzSoGCBd7QpHyOIPoFNaOVryF0lxHQPnvSu5funlVq1z9C7j7QNbh/H+W6Dlk=";
+const EXPECTED_SHIFT_SECONDS = 8 * 3600 + 30 * 60; // expected out = in + 8h 30m
+
+// Date → "05:45:07 PM"
+const formatClock = (date) => {
+	const h24 = date.getHours();
+	const h12 = h24 % 12 || 12;
+	const pad = (n) => String(n).padStart(2, "0");
+	return `${pad(h12)}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${h24 < 12 ? "AM" : "PM"}`;
+};
+
+// Round up to the next whole minute (09:18:07 → 09:19:00; 09:18:00 stays)
+const ceilToMinute = (date) => {
+	const rounded = new Date(date);
+	if (rounded.getSeconds() > 0 || rounded.getMilliseconds() > 0) {
+		rounded.setSeconds(0, 0);
+		rounded.setMinutes(rounded.getMinutes() + 1);
+	}
+	return rounded;
+};
 const SESSION_WARNING_THRESHOLD = 5 * 60; // show warning when <5 min remain
 
 export default function Dashboard() {
@@ -1282,15 +1304,19 @@ export default function Dashboard() {
 		const punchDate = new Date(now);
 		punchDate.setHours(h, m, s, 0);
 		const TARGET = 8 * 3600 + 34 * 60; // 30840 seconds = 8h34m
+		const inText = formatClock(punchDate);
+		const expectedOutText = formatClock(ceilToMinute(new Date(punchDate.getTime() + EXPECTED_SHIFT_SECONDS * 1000)));
 		const elapsed = Math.floor((now.getTime() - punchDate.getTime()) / 1000);
 		const remaining = TARGET - elapsed;
-		if (remaining <= 0) return { done: true, text: "Completed ✓", remaining: 0 };
+		if (remaining <= 0) return { done: true, text: "Completed ✓", remaining: 0, inText, expectedOutText };
 		const rh = Math.floor(remaining / 3600);
 		const rm = Math.floor((remaining % 3600) / 60);
 		const rs = remaining % 60;
 		return {
 			done: false,
 			remaining,
+			inText,
+			expectedOutText,
 			text: `${String(rh).padStart(2, "0")}:${String(rm).padStart(2, "0")}:${String(rs).padStart(2, "0")}`,
 		};
 	}, [punchInTime, now]);
@@ -1683,11 +1709,16 @@ export default function Dashboard() {
 						</button>
 					))}
 
-					{/* Attendance punch widget — only for user 00162 */}
+					{/* Attendance punch widget — only for user 00162; opens the AMS attendance page */}
 					{currentUserId === "00162" && (
-						<div
-							className={`dx-tool dx-tool--static dx-tone--${workCountdown?.done ? "green" : workCountdown?.remaining < 1800 ? "amber" : "indigo"}`}
+						<a
+							href={AMS_ATTENDANCE_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={`dx-tool dx-tool--punch dx-tone--${workCountdown?.done ? "green" : workCountdown?.remaining < 1800 ? "amber" : "indigo"}`}
 							style={{ "--i": workspaceTools.length, "--p": `${workCountdown && !workCountdown.done ? Math.max(0, Math.min(100, (workCountdown.remaining / 30840) * 100)) : 0}%` }}
+							aria-label="Open AMS attendance in a new tab"
+							title="Open AMS attendance"
 						>
 							<span className="dx-tool__icon">
 								<i className={!punchInTime ? "pi pi-spin pi-spinner" : punchInTime === "ERROR" ? "pi pi-exclamation-triangle" : punchInTime === "NP" ? "pi pi-calendar-times" : workCountdown?.done ? "pi pi-check-circle" : "pi pi-stopwatch"} aria-hidden="true" />
@@ -1696,13 +1727,29 @@ export default function Dashboard() {
 								<strong className="dx-mono">
 									{!punchInTime ? "Loading…" : punchInTime === "ERROR" ? "Fetch failed" : punchInTime === "NP" ? "No punch" : workCountdown?.text ?? "--:--:--"}
 								</strong>
-								<span>
-									{!punchInTime ? "Fetching punch in" : punchInTime === "ERROR" ? "CORS / network error" : punchInTime === "NP" ? "Attendance" : workCountdown?.done ? "8h 34m completed" : `Left · in at ${punchInTime.split(" ")[0]}`}
-									{punchInTime && punchInTime !== "ERROR" && ` · LC ${lcUtilized}/8`}
-								</span>
+								{workCountdown ? (
+									<>
+										<span className="dx-punch__times">
+											<span>In <b>{workCountdown.inText}</b></span>
+											<span>
+												<i className="pi pi-arrow-right" aria-hidden="true" /> Out <b>{workCountdown.expectedOutText}</b>
+											</span>
+										</span>
+										<span>
+											{workCountdown.done ? "8h 34m completed" : "Time left"}
+											{` · LC ${lcUtilized}/8`}
+										</span>
+									</>
+								) : (
+									<span>
+										{!punchInTime ? "Fetching punch in" : punchInTime === "ERROR" ? "CORS / network error" : "Attendance"}
+										{punchInTime && punchInTime !== "ERROR" && ` · LC ${lcUtilized}/8`}
+									</span>
+								)}
 							</span>
+							<i className="pi pi-external-link dx-tool__arrow" aria-hidden="true" />
 							<span className="dx-tool__progress" aria-hidden="true" />
-						</div>
+						</a>
 					)}
 				</div>
 
