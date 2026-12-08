@@ -11,6 +11,7 @@
   "9": "os",
   "10": "first_attr",
   "11": "token",
+  "12": "scripts",
   "13": "App.js",
   "14": "admin_send_reset_otp",
   "15": "package.json",
@@ -26,8 +27,7 @@
   "26": "deploy_pswindowsupdate.ps1",
   "27": "enable_winrm_targets.ps1",
   "28": "install_software.ps1",
-  "29": "LoginPage.js",
+  "29": "jwt-decode",
   "33": "extends",
-  "34": "@testing-library/jest-dom",
-  "45": "primeicons"
+  "45": "index.js"
 }

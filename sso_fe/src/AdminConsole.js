@@ -13,6 +13,7 @@ import { Menu } from "primereact/menu";
 import { Toast } from "primereact/toast";
 import { FilterMatchMode } from "primereact/api";
 import GILogo from "./staticFiles/GILogo.png";
+import NightSky from "./components/NightSky.js";
 import "./AdminConsole.css";
 
 const API_BASE = "https://sso.erldc.in:5000";
@@ -1195,9 +1196,9 @@ export default function AdminConsole() {
 		: "";
 
 	const tableHeader = (
-		<div style={{ background: "rgba(255,255,255,0.94)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(220,38,38,0.10)" }}>
-			<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 18px", gap: 10, flexWrap: "wrap" }}>
-				<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+		<div className="admin-table-toolbar">
+			<div className="admin-table-toolbar__row">
+				<div className="admin-table-toolbar__group">
 					{activeTab === "users" && (
 						<Button label="Add New User" icon="pi pi-user-plus" className="admin-add-btn" onClick={openNewUser} />
 					)}
@@ -1213,16 +1214,18 @@ export default function AdminConsole() {
 					/>
 					{refreshLabel && <span className="admin-refresh-ts"><i className="pi pi-clock" />{refreshLabel}</span>}
 				</div>
-				<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+				<div className="admin-table-toolbar__group admin-table-toolbar__group--filters">
 					<Dropdown value={deptFilter} options={deptFilterOptions} onChange={e => setDeptFilter(e.value)} placeholder="All Departments" className="admin-dept-filter" />
 					<span className="admin-search">
-						<i className="pi pi-search" style={{ color: "#94a3b8" }} />
-						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder="Search name, ID, dept…" className="admin-search-input" />
+						<i className="pi pi-search admin-search__icon" aria-hidden="true" />
+						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder="Search name, ID, dept…" className="admin-search-input" aria-label="Search accounts" />
 						{globalFilterValue && (
-							<i className="pi pi-times" style={{ color: "#94a3b8", cursor: "pointer" }}
+							<button type="button" className="admin-search__clear"
 								onClick={() => { setGlobalFilterValue(""); setFilters(f => ({ ...f, global: { value: null, matchMode: FilterMatchMode.CONTAINS } })); }}
-								title="Clear search"
-							/>
+								title="Clear search" aria-label="Clear search"
+							>
+								<i className="pi pi-times" />
+							</button>
 						)}
 					</span>
 				</div>
@@ -1241,8 +1244,10 @@ export default function AdminConsole() {
 					{ key: "disabled", label: "Disabled", count: disabledComputers },
 				]).map(f => (
 					<button key={f.key} type="button"
-						className={`admin-qf-pill ${quickFilter === f.key ? "admin-qf-pill--active" : ""}`}
+						className={`admin-qf-pill admin-qf--${f.key} ${quickFilter === f.key ? "admin-qf-pill--active" : ""}`}
+						aria-pressed={quickFilter === f.key}
 						onClick={() => setQuickFilter(f.key)}>
+						<span className="admin-qf-dot" aria-hidden="true" />
 						{f.label}
 						<span className="admin-qf-count">{loading ? "—" : f.count}</span>
 					</button>
@@ -1314,43 +1319,77 @@ export default function AdminConsole() {
 
 			{/* ── Hero ─────────────────────────────────────────────────── */}
 			<section className="admin-hero sso-banner">
+				<div className="admin-hero__bg" aria-hidden="true">
+					<NightSky stars={55} shooting={2} sparks={0} fireflies={10} />
+				</div>
 				<div className="admin-hero__content">
 					<div className="admin-brand">
-						<img src={GILogo} alt="Grid India" className="admin-brand__logo" />
+						<span className="admin-brand__mark">
+							<img src={GILogo} alt="Grid India" className="admin-brand__logo" />
+						</span>
 						<div>
-							<p className="admin-brand__eyebrow">ERLDC, Grid India — Restricted Access</p>
+							<p className="admin-brand__eyebrow">
+								<span className="admin-brand__eyebrow-dot" aria-hidden="true" />
+								ERLDC, Grid India — Restricted Access
+							</p>
 							<h1>Active Directory Control</h1>
 							<p className="admin-brand__copy">
 								Manage user accounts, credentials, department assignments, and access privileges across the ERLDC network.
 							</p>
 						</div>
 					</div>
+					<div className="admin-hero__meta">
+						<span className={`admin-hero__chip${loading ? " admin-hero__chip--busy" : ""}`}>
+							<span className="admin-hero__pulse" aria-hidden="true" />
+							{loading ? "Syncing with AD…" : "Directory online"}
+						</span>
+						{refreshLabel && (
+							<span className="admin-hero__chip admin-hero__chip--muted">
+								<i className="pi pi-clock" aria-hidden="true" />
+								{refreshLabel}
+							</span>
+						)}
+					</div>
 				</div>
 				<div className="admin-hero-stats">
-					{(activeTab === "users" ? [
-						{ key: "all",      label: "Total Users",    count: totalUsers,    color: null },
-						{ key: "active",   label: "Active",         count: activeUsers,   color: "#86efac" },
-						{ key: "disabled", label: "Disabled",        count: disabledUsers, color: "#fca5a5" },
-						{ key: "locked",   label: "Locked Out",      count: lockedUsers,   color: "#fbbf24" },
-						{ key: "expiring", label: "Expiring ≤7d",    count: expiringUsers, color: "#f97316" },
-						{ key: "expired",  label: "Pwd Expired",     count: expiredUsers,  color: "#f87171" },
-					] : [
-						{ key: "all",      label: "Total Computers", count: totalComputers,    color: null },
-						{ key: "active",   label: "Active",          count: activeComputers,   color: "#86efac" },
-						{ key: "disabled", label: "Disabled",         count: disabledComputers, color: "#fca5a5" },
-					]).map(stat => (
-						<button
-							key={stat.key}
-							type="button"
-							className={`admin-hero-stat admin-hero-stat--btn${quickFilter === stat.key ? " admin-hero-stat--active" : ""}`}
-							onClick={() => setQuickFilter(stat.key)}
-							title={`Filter table: ${stat.label}`}
-						>
-							<span style={stat.color ? { color: stat.color } : {}}>{loading ? "—" : stat.count}</span>
-							<p>{stat.label}</p>
-							{quickFilter === stat.key && <span className="admin-hero-stat__indicator">▼ Filtering</span>}
-						</button>
-					))}
+					{(() => {
+						const stats = activeTab === "users" ? [
+							{ key: "all",      label: "Total Users",     count: totalUsers,    tone: "total",    icon: "pi-users" },
+							{ key: "active",   label: "Active",          count: activeUsers,   tone: "active",   icon: "pi-check-circle" },
+							{ key: "disabled", label: "Disabled",        count: disabledUsers, tone: "disabled", icon: "pi-ban" },
+							{ key: "locked",   label: "Locked Out",      count: lockedUsers,   tone: "locked",   icon: "pi-lock" },
+							{ key: "expiring", label: "Expiring ≤7d",    count: expiringUsers, tone: "expiring", icon: "pi-clock" },
+							{ key: "expired",  label: "Pwd Expired",     count: expiredUsers,  tone: "expired",  icon: "pi-times-circle" },
+						] : [
+							{ key: "all",      label: "Total Computers", count: totalComputers,    tone: "total",    icon: "pi-desktop" },
+							{ key: "active",   label: "Active",          count: activeComputers,   tone: "active",   icon: "pi-check-circle" },
+							{ key: "disabled", label: "Disabled",        count: disabledComputers, tone: "disabled", icon: "pi-ban" },
+						];
+						const base = stats[0].count || 0;
+						return stats.map((stat, idx) => {
+							const pct = base ? Math.round((stat.count / base) * 100) : 0;
+							const isActive = quickFilter === stat.key;
+							return (
+								<button
+									key={`${activeTab}-${stat.key}`}
+									type="button"
+									className={`admin-hero-stat admin-hero-stat--btn admin-stat--${stat.tone}${isActive ? " admin-hero-stat--active" : ""}`}
+									style={{ "--i": idx, "--pct": `${loading ? 0 : pct}%` }}
+									onClick={() => setQuickFilter(stat.key)}
+									aria-pressed={isActive}
+									title={`Filter table: ${stat.label}`}
+								>
+									<span className="admin-hero-stat__icon" aria-hidden="true"><i className={`pi ${stat.icon}`} /></span>
+									<span className="admin-hero-stat__body">
+										<span className="admin-hero-stat__value">{loading ? "—" : stat.count}</span>
+										<span className="admin-hero-stat__label">{stat.label}</span>
+									</span>
+									<span className="admin-hero-stat__meter" aria-hidden="true"><span /></span>
+									{isActive && <span className="admin-hero-stat__indicator"><i className="pi pi-filter-fill" /> Filtering</span>}
+								</button>
+							);
+						});
+					})()}
 				</div>
 			</section>
 
@@ -1381,7 +1420,7 @@ export default function AdminConsole() {
 
 				<div className="admin-section-heading">
 					<div>
-						<p>Restricted — IT Department Only</p>
+						<p><i className="pi pi-shield" aria-hidden="true" /> Restricted — IT Department Only</p>
 						<h2>
 							{activeTab === "users" ? "User Directory" : "Computer Directory"}
 							{quickFilter !== "all" && (
@@ -1401,7 +1440,7 @@ export default function AdminConsole() {
 							)}
 						</h2>
 					</div>
-					<span>
+					<span className="admin-section-heading__count">
 						{loading ? "" : activeTab === "users"
 							? `${filteredUsers.length} of ${totalUsers} users`
 							: `${filteredComputers.length} of ${totalComputers} computers`
@@ -1411,8 +1450,8 @@ export default function AdminConsole() {
 
 				{/* ── IP refresh bar — Computers only ──────────────────── */}
 				{activeTab === "computers" && (
-					<div className="admin-ip-refresh-bar" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, margin: "0 0 12px" }}>
-						<span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+					<div className="admin-ip-refresh-bar">
+						<span className="admin-ip-refresh-bar__text">
 							{ipsResolvedAt
 								? `IP addresses last refreshed: ${ipsResolvedAt.toLocaleTimeString()}`
 								: (ipsLoading ? "Resolving IP addresses…" : "IP addresses not yet resolved")}
@@ -1502,7 +1541,6 @@ export default function AdminConsole() {
 						selection={selectedRows}
 						onSelectionChange={e => setSelectedRows(e.value)}
 						dataKey="Emp_id"
-						style={{ borderRadius: "8px", overflow: "hidden", boxShadow: "0 18px 48px rgba(21,33,52,0.10)" }}
 					>
 						<Column selectionMode="multiple" style={{ width: "3rem" }} />
 						<Column header="#" body={rowNumBody} style={{ width: "3rem", textAlign: "center" }} />
@@ -1594,7 +1632,6 @@ export default function AdminConsole() {
 						selection={selectedComputers}
 						onSelectionChange={e => setSelectedComputers(e.value)}
 						dataKey="Emp_id"
-						style={{ borderRadius: "8px", overflow: "hidden", boxShadow: "0 18px 48px rgba(14,165,233,0.10)" }}
 					>
 						<Column selectionMode="multiple" style={{ width: "3rem" }} />
 						<Column header="#"              body={rowNumBody}         style={{ width: "3.5rem", textAlign: "center" }} />

@@ -1,9 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, Check, GripVertical, Plus, Search, Users, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownLeft, Check, GripVertical, Plus, Search, Trash2, UserCheck, Users, X } from "lucide-react";
 import { conferenceApi } from "./api";
 import { classNames, colorForName, getInitials } from "./utils";
 
 const STAGGER_CAP = 10; // only the first N rows get a staggered delay — keeps long lists snappy
+
+/** Wraps the first case-insensitive match of `query` inside `text` in a <mark>. */
+function Highlight({ text, query }) {
+	const value = text || "";
+	const q = query.trim();
+	if (!q) return value;
+	const at = value.toLowerCase().indexOf(q.toLowerCase());
+	if (at < 0) return value;
+	return (
+		<>
+			{value.slice(0, at)}
+			<mark className="cb-hl">{value.slice(at, at + q.length)}</mark>
+			{value.slice(at + q.length)}
+		</>
+	);
+}
 
 /**
  * Left: searchable/filterable Employee Directory, each row draggable and
@@ -22,6 +38,8 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 	const [departments, setDepartments] = useState([]);
 	const [dragOverZone, setDragOverZone] = useState(false);
 	const [dragActive, setDragActive] = useState(false);
+	const [overIndex, setOverIndex] = useState(-1);
+	const searchRef = useRef(null);
 
 	useEffect(() => {
 		let alive = true;
@@ -98,6 +116,8 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 		e.preventDefault();
 		e.stopPropagation();
 		setDragOverZone(false);
+		setDragActive(false);
+		setOverIndex(-1);
 		const empId = e.dataTransfer.getData("application/x-employee-id");
 		if (empId) {
 			const emp = employees.find((x) => x.Emp_id === empId);
@@ -108,23 +128,50 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 		if (fromRaw !== "") reorder(Number(fromRaw), targetIndex);
 	};
 
+	const clearSearch = () => {
+		setQuery("");
+		searchRef.current?.focus();
+	};
+
+	const hasFilters = Boolean(query || department);
+
 	return (
 		<div className="cb-directory">
 			<div className="cb-directory__panel">
 				<div className="cb-directory__header">
-					<h3>Employee Directory</h3>
-					<span className="cb-directory__count">{filtered.length}</span>
+					<span className="cb-directory__icon" aria-hidden="true">
+						<Users size={16} strokeWidth={2} />
+					</span>
+					<div className="cb-directory__title">
+						<h3>Employee Directory</h3>
+						<p>Drag a person across, or press +</p>
+					</div>
+					<span className="cb-directory__count" aria-live="polite">
+						{loading ? "…" : filtered.length}
+					</span>
 				</div>
 				<div className="cb-directory__filters">
-					<div className="cb-search-field">
+					<div className="cb-search-field cb-directory__search">
 						<Search size={15} strokeWidth={2} aria-hidden="true" />
 						<input
+							ref={searchRef}
 							type="text"
-							placeholder="Search employees…"
+							placeholder="Search name, ID, email…"
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Escape" && query) {
+									e.stopPropagation();
+									clearSearch();
+								}
+							}}
 							aria-label="Search employees"
 						/>
+						{query && (
+							<button type="button" className="cb-directory__clear" onClick={clearSearch} aria-label="Clear search">
+								<X size={12} strokeWidth={2.5} />
+							</button>
+						)}
 					</div>
 					<select
 						className="cb-select"
@@ -154,16 +201,32 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 						))}
 
 					{!loading && error && (
-						<li className="cb-directory__empty">
-							<Search size={20} strokeWidth={1.5} aria-hidden="true" />
+						<li className="cb-directory__empty cb-directory__empty--error">
+							<span className="cb-directory__empty-icon">
+								<Search size={20} strokeWidth={1.75} aria-hidden="true" />
+							</span>
 							<p>{error}</p>
 						</li>
 					)}
 
 					{!loading && !error && filtered.length === 0 && (
 						<li className="cb-directory__empty">
-							<Users size={20} strokeWidth={1.5} aria-hidden="true" />
+							<span className="cb-directory__empty-icon">
+								<Users size={20} strokeWidth={1.75} aria-hidden="true" />
+							</span>
 							<p>No employees found.</p>
+							{hasFilters && (
+								<button
+									type="button"
+									className="cb-directory__reset"
+									onClick={() => {
+										setQuery("");
+										setDepartment("");
+									}}
+								>
+									Clear filters
+								</button>
+							)}
 						</li>
 					)}
 
@@ -175,25 +238,37 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 								<li
 									key={e.Emp_id}
 									className={classNames("cb-emp-card", added && "cb-emp-card--added")}
-									style={idx < STAGGER_CAP ? { "--cb-stagger": idx } : undefined}
+									style={{ "--cb-accent": colorForName(e.Name), ...(idx < STAGGER_CAP ? { "--cb-stagger": idx } : {}) }}
 									draggable={!added}
 									onDragStart={(ev) => {
 										ev.dataTransfer.setData("application/x-employee-id", e.Emp_id);
 										ev.dataTransfer.effectAllowed = "copy";
 										setDragActive(true);
 									}}
-									onDragEnd={() => setDragActive(false)}
+									onDragEnd={() => {
+										setDragActive(false);
+										setDragOverZone(false);
+									}}
 								>
 									<GripVertical size={14} strokeWidth={2} className="cb-emp-card__drag" aria-hidden="true" />
-									<span className="cb-avatar" style={{ "--cb-accent": colorForName(e.Name) }} aria-hidden="true">
+									<span className="cb-avatar" aria-hidden="true">
 										{getInitials(e.Name)}
+										{added && (
+											<span className="cb-avatar__badge">
+												<Check size={9} strokeWidth={3.5} />
+											</span>
+										)}
 									</span>
 									<span className="cb-emp-card__info">
-										<span className="cb-emp-card__name">{e.Name}</span>
-										<span className="cb-emp-card__desig">
-											{e.Designation || "Employee"} · {e.Department}
+										<span className="cb-emp-card__name">
+											<Highlight text={e.Name} query={query} />
 										</span>
-										<span className="cb-emp-card__mail">{e.Mail}</span>
+										<span className="cb-emp-card__desig">
+											{e.Designation || "Employee"} · <Highlight text={e.Department} query={query} />
+										</span>
+										<span className="cb-emp-card__mail">
+											<Highlight text={e.Mail} query={query} />
+										</span>
 									</span>
 									<button
 										type="button"
@@ -202,7 +277,7 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 										disabled={added}
 										aria-label={added ? `${e.Name} already added` : `Add ${e.Name} as participant`}
 									>
-										{added ? <Check size={14} strokeWidth={2.25} /> : <Plus size={14} strokeWidth={2.25} />}
+										{added ? <Check size={14} strokeWidth={2.5} /> : <Plus size={15} strokeWidth={2.5} />}
 									</button>
 								</li>
 							);
@@ -210,10 +285,36 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 				</ul>
 			</div>
 
-			<div className="cb-directory__panel cb-directory__panel--participants">
+			<div
+				className={classNames(
+					"cb-directory__panel cb-directory__panel--participants",
+					(dragActive || dragOverZone) && "cb-directory__panel--receiving"
+				)}
+			>
 				<div className="cb-directory__header">
-					<h3>Meeting Participants</h3>
-					{value.length > 0 && <span className="cb-directory__count">{value.length}</span>}
+					<span className="cb-directory__icon cb-directory__icon--alt" aria-hidden="true">
+						<UserCheck size={16} strokeWidth={2} />
+					</span>
+					<div className="cb-directory__title">
+						<h3>Meeting Participants</h3>
+						<p>{value.length ? "Drag to reorder" : "Nobody invited yet"}</p>
+					</div>
+					{value.length > 0 && (
+						<>
+							<span className="cb-directory__count cb-directory__count--alt" key={value.length}>
+								{value.length}
+							</span>
+							<button
+								type="button"
+								className="cb-directory__clear-all"
+								onClick={() => onChange([])}
+								aria-label="Remove all participants"
+								title="Remove all participants"
+							>
+								<Trash2 size={14} strokeWidth={2} />
+							</button>
+						</>
+					)}
 				</div>
 
 				<div
@@ -227,14 +328,19 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 						if (!dragOverZone) setDragOverZone(true);
 					}}
 					onDragLeave={(e) => {
-						if (!e.currentTarget.contains(e.relatedTarget)) setDragOverZone(false);
+						if (!e.currentTarget.contains(e.relatedTarget)) {
+							setDragOverZone(false);
+							setOverIndex(-1);
+						}
 					}}
 					onDrop={(e) => handleDropAtIndex(e, value.length)}
 				>
 					{value.length === 0 ? (
 						<div className="cb-dropzone__empty">
-							<ArrowDownLeft size={22} strokeWidth={1.5} aria-hidden="true" />
-							<p>{dragOverZone ? "Drop to add participant" : "Drop employees here"}</p>
+							<span className="cb-dropzone__orb" aria-hidden="true">
+								<ArrowDownLeft size={22} strokeWidth={1.75} />
+							</span>
+							<p>{dragOverZone ? "Release to add participant" : "Drop employees here"}</p>
 							<span>or click the + button on any employee to add them</span>
 						</div>
 					) : (
@@ -242,17 +348,27 @@ export default function EmployeeDirectory({ value, onChange, excludeEmployeeId }
 							{value.map((p, idx) => (
 								<li
 									key={p.employee_id}
-									className="cb-participant-chip cb-participant-chip--enter"
+									className={classNames(
+										"cb-participant-chip cb-participant-chip--enter",
+										overIndex === idx && "cb-participant-chip--over"
+									)}
+									style={{ "--cb-accent": colorForName(p.name) }}
 									draggable
 									onDragStart={(e) => {
 										e.dataTransfer.setData("application/x-participant-index", String(idx));
 										e.dataTransfer.effectAllowed = "move";
 									}}
-									onDragOver={(e) => e.preventDefault()}
+									onDragOver={(e) => {
+										e.preventDefault();
+										if (overIndex !== idx) setOverIndex(idx);
+									}}
 									onDrop={(e) => handleDropAtIndex(e, idx)}
 								>
-									<GripVertical size={14} strokeWidth={2} className="cb-participant-chip__handle" aria-hidden="true" title="Drag to reorder" />
-									<span className="cb-avatar cb-avatar--sm" style={{ "--cb-accent": colorForName(p.name) }} aria-hidden="true">
+									<span className="cb-participant-chip__index" aria-hidden="true">
+										{String(idx + 1).padStart(2, "0")}
+									</span>
+									<GripVertical size={14} strokeWidth={2} className="cb-participant-chip__handle" aria-hidden="true" />
+									<span className="cb-avatar cb-avatar--sm" aria-hidden="true">
 										{getInitials(p.name)}
 									</span>
 									<span className="cb-participant-chip__info">

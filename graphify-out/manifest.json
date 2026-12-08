@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "sso_be/workspace_data/site_visit_count.json": {
-    "mtime": 1796275148.289791,
-    "seen": 1796275509.6438084,
-    "ast_hash": "0691e426e6c6afbc53a0a3fce2002077",
+    "mtime": 1796708560.2747085,
+    "seen": 1796709744.849291,
+    "ast_hash": "70dae5a03c14e622b8dde0ffb3d84ad0",
     "semantic_hash": ""
   },
   "sso_be/workspace_data/sso_custom_apps.json": {
@@ -222,15 +222,15 @@
     "semantic_hash": ""
   },
   "sso_fe/src/AdminConsole.js": {
-    "mtime": 1796273074.6930642,
-    "seen": 1796274120.7803595,
-    "ast_hash": "9e8ac26954a2efdb81fa12e0343081c4",
+    "mtime": 1796709246.0209367,
+    "seen": 1796709744.849291,
+    "ast_hash": "ec26d6bafafa74b26f53431551647f44",
     "semantic_hash": ""
   },
   "sso_fe/src/App.js": {
-    "mtime": 1796272546.6506226,
-    "seen": 1796274120.7803595,
-    "ast_hash": "17ab43d52f9428788d89a9f06b650f0e",
+    "mtime": 1796709734.2078981,
+    "seen": 1796709744.849291,
+    "ast_hash": "f59fb3c8db31e4a3347412950efd9aaa",
     "semantic_hash": ""
   },
   "sso_fe/src/App.test.js": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "sso_fe/src/Dashboard.js": {
-    "mtime": 1796276320.1746213,
-    "seen": 1796276346.318549,
-    "ast_hash": "1bfddabae39c1aec1b983e414618c66c",
+    "mtime": 1796710257.9903245,
+    "seen": 1796710315.27174,
+    "ast_hash": "ba8fc5dc41cc79e154358603100281a8",
     "semantic_hash": ""
   },
   "sso_fe/src/LoginPage.js": {
@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "sso_fe/src/conference/EmployeeDirectory.js": {
-    "mtime": 1787554021.9451632,
-    "seen": 1796274120.7808821,
-    "ast_hash": "02cf355c396f99ccfe7d6f6306833eb9",
+    "mtime": 1796709289.5908837,
+    "seen": 1796709744.849291,
+    "ast_hash": "684c0d637088707ac6100f828b5d016d",
     "semantic_hash": ""
   },
   "sso_fe/src/conference/RoomStatusCard.js": {
@@ -765,6 +765,12 @@
     "mtime": 1742902094.3096588,
     "seen": 1796274120.7808895,
     "ast_hash": "d0efcc30b6870535ddf1ee3f9e067575",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/sso_modified_static_apps.json": {
+    "mtime": 1796639979.3919046,
+    "seen": 1796709744.849291,
+    "ast_hash": "044f198209cd6f30e620753f2c85b1f8",
     "semantic_hash": ""
   },
   "sso_fe/package-lock.json": {
