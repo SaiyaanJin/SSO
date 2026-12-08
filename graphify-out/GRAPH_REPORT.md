@@ -1,17 +1,17 @@
-# Graph Report - SSO  (2026-12-03)
+# Graph Report - SSO  (2026-12-08)
 
 ## Corpus Check
-- 91 files · ~122,138 words
+- 91 files · ~122,902 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 23 file(s) not represented in the graph (top: .css 13, .db 3, (none) 2)
 
 ## Summary
-- 765 nodes · 2110 edges · 31 communities (21 shown, 10 thin omitted)
+- 766 nodes · 2108 edges · 31 communities (22 shown, 9 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 31 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0d041a42`
+- Built from commit: `dd565a61`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -28,6 +28,7 @@
 - os
 - first_attr
 - token
+- scripts
 - App.js
 - admin_send_reset_otp
 - package.json
@@ -38,10 +39,9 @@
 - CLAUDE.md
 - .claude/CLAUDE.md
 - README.md
-- LoginPage.js
+- jwt-decode
 - extends
-- @testing-library/jest-dom
-- primeicons
+- index.js
 
 ## God Nodes (most connected - your core abstractions)
 1. `register_leave_routes()` - 65 edges
@@ -51,7 +51,7 @@
 5. `ldap_connection()` - 28 edges
 6. `require_it_admin()` - 28 edges
 7. `LeaveManagementTestCase` - 26 edges
-8. `ConferenceBookingPage()` - 25 edges
+8. `ConferenceBookingPage()` - 24 edges
 9. `lucide-react` - 23 edges
 10. `_send_audit_email()` - 22 edges
 
@@ -70,23 +70,23 @@
 ## Import Cycles
 - 3-file cycle: `sso_fe/src/App.js -> sso_fe/src/Dashboard.js -> sso_fe/src/AppCard.js -> sso_fe/src/App.js`
 
-## Communities (31 total, 10 thin omitted)
+## Communities (31 total, 9 thin omitted)
 
 ### Community 0 - "react"
 Cohesion: 0.07
-Nodes (67): lucide-react, react, @testing-library/react, leaveApi, SSO_API, ApprovalQueue(), ACTION_META, ApprovalTimeline() (+59 more)
+Nodes (68): lucide-react, primereact, react, @testing-library/react, leaveApi, SSO_API, ApprovalQueue(), ACTION_META (+60 more)
 
 ### Community 1 - "register_leave_routes"
 Cohesion: 0.06
 Nodes (75): calculate_leave_days(), _connect(), _find_employee_by_fragment(), _fmt_date_short(), get_config(), get_holidays_set(), get_roster_employee(), init_db() (+67 more)
 
 ### Community 2 - "ConferenceBookingPage.js"
-Cohesion: 0.10
-Nodes (54): conferenceApi, SSO_API, AvatarStack(), BookingCard(), BookingDetailsDrawer(), DrawerSkeleton(), formatAuditTime(), InfoRow() (+46 more)
+Cohesion: 0.09
+Nodes (55): conferenceApi, SSO_API, AvatarStack(), BookingCard(), BookingDetailsDrawer(), DrawerSkeleton(), formatAuditTime(), InfoRow() (+47 more)
 
 ### Community 3 - "Dashboard.js"
-Cohesion: 0.10
-Nodes (20): docx, file-saver, xlsx, docx@^9.7.1, file-saver@^2.0.5, xlsx@^0.18.5, AppCard(), MenuButton() (+12 more)
+Cohesion: 0.11
+Nodes (17): docx, file-saver, xlsx, docx@^9.7.1, file-saver@^2.0.5, xlsx@^0.18.5, AppCard(), MenuButton() (+9 more)
 
 ### Community 4 - "json_error"
 Cohesion: 0.07
@@ -120,17 +120,21 @@ Nodes (17): _ad_datetime_to_iso(), admin_export_csv(), admin_get_expiry_info(), 
 Cohesion: 0.11
 Nodes (15): admin_computers_ip_addresses(), admin_ldap_connection(), bind_as_user(), encode_token(), forgot_password_reset(), forgot_password_verify_otp(), invalid_login_token(), make_login_payload() (+7 more)
 
+### Community 12 - "scripts"
+Cohesion: 0.40
+Nodes (5): scripts, build, eject, start, test
+
 ### Community 13 - "App.js"
-Cohesion: 0.16
-Nodes (15): axios, primereact, react-dom, react-router-dom, axios@^1.8.4, react-dom@^19.0.0, AdminConsole(), DEPARTMENTS (+7 more)
+Cohesion: 0.15
+Nodes (18): axios, react-router-dom, axios@^1.8.4, react-router-dom@^7.4.0, AdminConsole(), DEPARTMENTS, EMPTY_FORM, App() (+10 more)
 
 ### Community 14 - "admin_send_reset_otp"
 Cohesion: 0.16
 Nodes (8): admin_active_sessions(), admin_send_reset_otp(), _cleanup_expired_otps(), forgot_password_send_otp(), _generate_otp(), _lookup_user_email(), _mask_email(), _send_otp_email()
 
 ### Community 15 - "package.json"
-Cohesion: 0.04
-Nodes (62): bootstrap, @emotion/react, @emotion/styled, @fontsource-variable/inter, @fontsource-variable/jetbrains-mono, @fontsource-variable/plus-jakarta-sans, @material-ui/core, @material-ui/icons (+54 more)
+Cohesion: 0.05
+Nodes (52): @emotion/react, @emotion/styled, jwt-encode, @material-ui/core, @material-ui/icons, mdbreact, @mui/icons-material, @mui/material (+44 more)
 
 ### Community 16 - "route"
 Cohesion: 0.14
@@ -148,18 +152,18 @@ Nodes (3): web-vitals, web-vitals@^4.2.4, reportWebVitals()
 Cohesion: 0.50
 Nodes (3): Core Design Rules, Modern UI Design Skill, Pre-Code Design Plan
 
-### Community 29 - "LoginPage.js"
-Cohesion: 0.31
-Nodes (7): jwt-decode, jwt-encode, jwt-decode@^4.0.0, jwt-encode@^1.0.1, mulberry32(), NightSky(), LoginApp()
-
 ### Community 33 - "extends"
 Cohesion: 0.50
 Nodes (4): react-app, react-app/jest, eslintConfig, extends
 
+### Community 45 - "index.js"
+Cohesion: 0.13
+Nodes (13): bootstrap, @fontsource-variable/inter, @fontsource-variable/jetbrains-mono, @fontsource-variable/plus-jakarta-sans, primeicons, react-dom, bootstrap@^5.3.3, @fontsource-variable/inter@^5.3.0 (+5 more)
+
 ## Knowledge Gaps
 - **2 isolated node(s):** `react-app`, `react-app/jest`
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 188 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -169,12 +173,12 @@ _Questions this graph is uniquely positioned to answer:_
 - **What connects `react-app`, `react-app/jest` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `react` be split into smaller, more focused modules?**
-  _Cohesion score 0.07109106529209622 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `ConferenceBookingPage.js`, `Dashboard.js`, `App.js`, `package.json`, `LoginPage.js`?**
-  _High betweenness centrality (0.051) - this node is a cross-community bridge._
+  _Cohesion score 0.070271407532085 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `ConferenceBookingPage.js`, `Dashboard.js`, `index.js`, `App.js`, `package.json`?**
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
 - **Should `register_leave_routes` be split into smaller, more focused modules?**
   _Cohesion score 0.057811753463927376 - nodes in this community are weakly interconnected._
 - **Why does `LeaveManagementTestCase` connect `LeaveManagementTestCase` to `register_leave_routes`?**
-  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `ConferenceBookingPage.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.09569798068481124 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0937766410912191 - nodes in this community are weakly interconnected._

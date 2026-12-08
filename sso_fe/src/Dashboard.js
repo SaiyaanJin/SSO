@@ -841,6 +841,44 @@ export default function Dashboard() {
 	// AD tab is restricted to the IT department; every other user only ever sees the HRD directory.
 	const isViewingAd = empDirView === "ad" && userDepartment === "Information Technology (IT)";
 
+	// Cards view isn't a DataTable, so it applies the search box itself (same fields as the table's globalFilterFields).
+	const empDirQuery = (isViewingAd ? globalFilterValue : hrdGlobalFilterValue).trim();
+	const empDirCardData = useMemo(() => {
+		const rows = isViewingAd ? empTableData : hrdFilteredData;
+		const q = empDirQuery.toLowerCase();
+		if (!q) return rows;
+		const fields = isViewingAd
+			? ["Name", "Emp_id", "Department", "Mail", "Mobile", "ssoStatus"]
+			: ["EmpNo", "Name", "Level", "Designation", "Department", "Region", "Location", "Mobile", "Email"];
+		return rows.filter((r) => fields.some((f) => r[f] != null && String(r[f]).toLowerCase().includes(q)));
+	}, [isViewingAd, empTableData, hrdFilteredData, empDirQuery]);
+
+	const empDirStats = useMemo(() => {
+		const rows = isViewingAd ? empTableData : hrdFilteredData;
+		const depts = new Set(rows.map((r) => r.Department).filter(Boolean)).size;
+		if (isViewingAd) {
+			const online = rows.filter((r) => r.ssoStatus === "Logged In").length;
+			return { total: rows.length, depts, second: currentUserId === "00162" ? { label: "Online now", value: online, icon: "pi pi-bolt", live: true } : null };
+		}
+		const locations = new Set(rows.map((r) => r.Location).filter(Boolean)).size;
+		return { total: rows.length, depts, second: { label: "Locations", value: locations, icon: "pi pi-map-marker" } };
+	}, [isViewingAd, empTableData, hrdFilteredData, currentUserId]);
+
+	const highlightMatch = useCallback((text) => {
+		if (text == null) return text;
+		const str = String(text);
+		if (!empDirQuery) return str;
+		const i = str.toLowerCase().indexOf(empDirQuery.toLowerCase());
+		if (i < 0) return str;
+		return (
+			<>
+				{str.slice(0, i)}
+				<mark className="emp-dir-hl">{str.slice(i, i + empDirQuery.length)}</mark>
+				{str.slice(i + empDirQuery.length)}
+			</>
+		);
+	}, [empDirQuery]);
+
 	// Position the sliding tab indicator under whichever tab is active.
 	useEffect(() => {
 		if (!showEmpDirectory) return;
@@ -1849,19 +1887,38 @@ export default function Dashboard() {
 				<Dialog
 					header={
 						<div className="emp-dir-dialog-header">
+							<div className="emp-dir-dialog-header__bg" aria-hidden="true">
+								<NightSky stars={40} shooting={1} sparks={0} fireflies={6} />
+							</div>
 							<span className="emp-dir-dialog-header__icon">
 								<i className="pi pi-address-book" />
 							</span>
-							<div>
-								<p className="emp-dir-dialog-header__eyebrow">ERLDC, Grid India</p>
+							<div className="emp-dir-dialog-header__text">
+								<p className="emp-dir-dialog-header__eyebrow">
+									<span className="emp-dir-dialog-header__dot" aria-hidden="true" />
+									{isViewingAd ? "ERLDC · Active Directory" : "Grid-India · HRD Master"}
+								</p>
 								<h2 className="emp-dir-dialog-header__title">Employee Directory</h2>
 							</div>
-							{(isViewingAd ? empTableData.length : hrdFilteredData.length) > 0 && (
-								<span className="emp-dir-count-badge">
-									<i className="pi pi-users" style={{ marginRight: '6px', fontSize: '0.8rem' }} />
-									{isViewingAd ? empTableData.length : hrdFilteredData.length} Personnel
+							<div className="emp-dir-header-stats" aria-live="polite">
+								<span className="emp-dir-header-stat" key={`t-${empDirStats.total}`}>
+									<i className="pi pi-users" aria-hidden="true" />
+									<strong>{empDirStats.total}</strong>
+									<span>Personnel</span>
 								</span>
-							)}
+								<span className="emp-dir-header-stat">
+									<i className="pi pi-sitemap" aria-hidden="true" />
+									<strong>{empDirStats.depts}</strong>
+									<span>Departments</span>
+								</span>
+								{empDirStats.second && (
+									<span className={`emp-dir-header-stat${empDirStats.second.live ? " emp-dir-header-stat--live" : ""}`}>
+										{empDirStats.second.live ? <span className="emp-dir-header-stat__pulse" aria-hidden="true" /> : <i className={empDirStats.second.icon} aria-hidden="true" />}
+										<strong>{empDirStats.second.value}</strong>
+										<span>{empDirStats.second.label}</span>
+									</span>
+								)}
+							</div>
 						</div>
 					}
 					visible={showEmpDirectory}
@@ -2030,46 +2087,87 @@ export default function Dashboard() {
 					{/* ── Cards View Mode Layout ── */}
 					{empDirDisplayMode === "cards" ? (
 						<div className="emp-dir-cards-container">
-							{(isViewingAd ? empTableData : hrdFilteredData).length === 0 ? (
+							{empDirCardData.length === 0 ? (
 								<div className="emp-dir-empty">
-									<i className="pi pi-search" />
+									<span className="emp-dir-empty__orb"><i className="pi pi-search" /></span>
 									<p>No personnel match your filter criteria.</p>
+									{(empDirQuery || empDeptFilter.length > 0 || (!isViewingAd && hrdRegionFilter !== "All")) && (
+										<button
+											type="button"
+											className="emp-dir-empty__reset"
+											onClick={() => {
+												setEmpDeptFilter([]);
+												if (isViewingAd) {
+													setGlobalFilterValue("");
+													setFilters({ global: { value: null, matchMode: FilterMatchMode.CONTAINS } });
+												} else {
+													setHrdGlobalFilterValue("");
+													setHrdFilters({ global: { value: null, matchMode: FilterMatchMode.CONTAINS } });
+													setHrdRegionFilter("All");
+												}
+											}}
+										>
+											<i className="pi pi-filter-slash" aria-hidden="true" />
+											Clear filters
+										</button>
+									)}
 								</div>
 							) : (
 								<div className="emp-dir-cards-grid">
-									{(isViewingAd ? empTableData : hrdFilteredData).map((emp, idx) => (
-										<article key={emp.Emp_id || emp.EmpNo || idx} className="emp-dir-card">
-											<div className="emp-dir-card__header">
-												<span className="emp-dir-card__avatar" style={getAvatarStyle(emp.Name)}>
-													{getInitials(emp.Name)}
-												</span>
-												<div className="emp-dir-card__info">
-													<h3 className="emp-dir-card__name">{emp.Name}</h3>
-													<div className="emp-dir-card__tags">
-														{emp.Designation && <span className="emp-dir-designation-badge">{emp.Designation}</span>}
-														{emp.Level && <span className="emp-dir-level-badge">Level {emp.Level}</span>}
+									{empDirCardData.map((emp, idx) => {
+										const id = emp.Emp_id || emp.EmpNo;
+										const mail = emp.Mail || emp.Email;
+										const online = emp.ssoStatus === "Logged In";
+										return (
+											<article
+												key={id || idx}
+												className={`emp-dir-card${online ? " emp-dir-card--online" : ""}`}
+												style={{ "--i": Math.min(idx, 14), "--tone": getAvatarStyle(emp.Name).background }}
+											>
+												<span className="emp-dir-card__glow" aria-hidden="true" />
+												<div className="emp-dir-card__header">
+													<span className="emp-dir-card__avatar" style={getAvatarStyle(emp.Name)}>
+														{getInitials(emp.Name)}
+														{emp.ssoStatus && <span className="emp-dir-card__presence" title={emp.ssoStatus} />}
+													</span>
+													<div className="emp-dir-card__info">
+														<h3 className="emp-dir-card__name" title={emp.Name}>{highlightMatch(emp.Name)}</h3>
+														<div className="emp-dir-card__tags">
+															{emp.Designation && <span className="emp-dir-designation-badge">{highlightMatch(emp.Designation)}</span>}
+															{emp.Level && <span className="emp-dir-level-badge">E-{emp.Level}</span>}
+															{!emp.Designation && emp.Department && <span className="emp-dir-card__sub">{highlightMatch(emp.Department)}</span>}
+														</div>
 													</div>
+													{id && (
+														<button
+															type="button"
+															className="emp-dir-card__id"
+															onClick={() => handleCopyText(id, "Employee ID")}
+															title="Copy Employee ID"
+														>
+															<code>{highlightMatch(id)}</code>
+															<i className="pi pi-copy" aria-hidden="true" />
+														</button>
+													)}
 												</div>
-											</div>
 
-											<div className="emp-dir-card__body">
 												<div className="emp-dir-card__meta">
-													{emp.Department && (
-														<span className="emp-dir-dept-badge">{emp.Department}</span>
+													{emp.Department && emp.Designation && (
+														<span className="emp-dir-dept-badge">{highlightMatch(emp.Department)}</span>
 													)}
 													{emp.Region && (
 														<span className={`emp-dir-region-badge emp-dir-region-badge--${emp.Region.toLowerCase()}`}>
-															{emp.Region}
+															{highlightMatch(emp.Region)}
 														</span>
 													)}
 													{emp.Location && (
 														<span className="emp-dir-location">
 															<i className="pi pi-map-marker" />
-															{emp.Location}
+															{highlightMatch(emp.Location)}
 														</span>
 													)}
 													{emp.ssoStatus && (
-														<span className={`emp-dir-status-badge emp-dir-status-badge--${emp.ssoStatus === "Logged In" ? 'online' : 'offline'}`}>
+														<span className={`emp-dir-status-badge emp-dir-status-badge--${online ? "online" : "offline"}`}>
 															<span className="emp-dir-status-badge__dot" />
 															{emp.ssoStatus}
 														</span>
@@ -2077,54 +2175,49 @@ export default function Dashboard() {
 												</div>
 
 												<div className="emp-dir-card__contacts">
-													{(emp.Emp_id || emp.EmpNo) && (
-														<button
-															type="button"
-															className="emp-dir-card-contact-btn"
-															onClick={() => handleCopyText(emp.Emp_id || emp.EmpNo, "Employee ID")}
-															title="Click to copy Employee ID"
-														>
-															<i className="pi pi-id-card" />
-															<code>ID: {emp.Emp_id || emp.EmpNo}</code>
-															<i className="pi pi-copy emp-dir-card-copy-icon" />
-														</button>
-													)}
-													{(emp.Mail || emp.Email) && (
+													{mail ? (
 														<div className="emp-dir-card-contact-row">
-															<a href={`mailto:${emp.Mail || emp.Email}`} className="emp-dir-mail-link">
+															<a href={`mailto:${mail}`} className="emp-dir-mail-link" title={mail}>
 																<i className="pi pi-envelope" />
-																<span>{emp.Mail || emp.Email}</span>
+																<span>{highlightMatch(mail)}</span>
 															</a>
-															<button
-																type="button"
-																className="emp-dir-quick-copy-btn"
-																onClick={() => handleCopyText(emp.Mail || emp.Email, "Email")}
-																title="Copy Email"
-															>
+															<button type="button" className="emp-dir-quick-copy-btn" onClick={() => handleCopyText(mail, "Email")} title="Copy Email">
 																<i className="pi pi-copy" />
 															</button>
 														</div>
+													) : (
+														<div className="emp-dir-card-contact-row emp-dir-card-contact-row--empty">
+															<span className="emp-dir-na"><i className="pi pi-envelope" /> No email on record</span>
+														</div>
 													)}
-													{emp.Mobile && (
+													{emp.Mobile ? (
 														<div className="emp-dir-card-contact-row">
 															<a href={`tel:${emp.Mobile}`} className="emp-dir-phone">
 																<i className="pi pi-phone" />
-																<span>{emp.Mobile}</span>
+																<span>{highlightMatch(emp.Mobile)}</span>
 															</a>
-															<button
-																type="button"
-																className="emp-dir-quick-copy-btn"
-																onClick={() => handleCopyText(emp.Mobile, "Mobile number")}
-																title="Copy Mobile"
-															>
+															<button type="button" className="emp-dir-quick-copy-btn" onClick={() => handleCopyText(emp.Mobile, "Mobile number")} title="Copy Mobile">
 																<i className="pi pi-copy" />
 															</button>
 														</div>
+													) : (
+														<div className="emp-dir-card-contact-row emp-dir-card-contact-row--empty">
+															<span className="emp-dir-na"><i className="pi pi-phone" /> No number on record</span>
+														</div>
 													)}
 												</div>
-											</div>
-										</article>
-									))}
+
+												<div className="emp-dir-card__actions">
+													<a className={`emp-dir-card__action${mail ? "" : " is-disabled"}`} href={mail ? `mailto:${mail}` : undefined} aria-disabled={!mail}>
+														<i className="pi pi-send" aria-hidden="true" /> Email
+													</a>
+													<a className={`emp-dir-card__action${emp.Mobile ? "" : " is-disabled"}`} href={emp.Mobile ? `tel:${emp.Mobile}` : undefined} aria-disabled={!emp.Mobile}>
+														<i className="pi pi-phone" aria-hidden="true" /> Call
+													</a>
+												</div>
+											</article>
+										);
+									})}
 								</div>
 							)}
 						</div>
@@ -2142,7 +2235,7 @@ export default function Dashboard() {
 								}
 								rows={12}
 								paginator
-								rowsPerPageOptions={[10, 25, 50]}
+								rowsPerPageOptions={[12, 25, 50]}
 								scrollable
 								scrollHeight="flex"
 								value={empTableData}
@@ -2175,7 +2268,7 @@ export default function Dashboard() {
 											<span className="emp-dir-avatar" style={getAvatarStyle(rowData.Name)}>
 												{getInitials(rowData.Name)}
 											</span>
-											<span className="emp-dir-name-text">{rowData.Name}</span>
+											<span className="emp-dir-name-text">{highlightMatch(rowData.Name)}</span>
 										</span>
 									)}
 								/>
@@ -2205,7 +2298,7 @@ export default function Dashboard() {
 										<div className="emp-dir-cell-copy-wrap">
 											<a href={`mailto:${rowData.Mail}`} className="emp-dir-mail-link">
 												<i className="pi pi-envelope" />
-												{rowData.Mail}
+												{highlightMatch(rowData.Mail)}
 											</a>
 											<button
 												type="button"
@@ -2226,7 +2319,7 @@ export default function Dashboard() {
 										<div className="emp-dir-cell-copy-wrap">
 											<a href={`tel:${rowData.Mobile}`} className="emp-dir-phone">
 												<i className="pi pi-phone" />
-												{rowData.Mobile}
+												{highlightMatch(rowData.Mobile)}
 											</a>
 											{rowData.Mobile && (
 												<button
@@ -2271,7 +2364,7 @@ export default function Dashboard() {
 								}
 								rows={12}
 								paginator
-								rowsPerPageOptions={[10, 25, 50, 100]}
+								rowsPerPageOptions={[12, 25, 50, 100]}
 								scrollable
 								scrollHeight="flex"
 								value={hrdFilteredData}
@@ -2303,7 +2396,7 @@ export default function Dashboard() {
 									body={(rowData) => (
 										<span className="emp-dir-location">
 											<i className="pi pi-map-marker" />
-											{rowData.Location}
+											{highlightMatch(rowData.Location)}
 										</span>
 									)}
 								/>
@@ -2317,7 +2410,7 @@ export default function Dashboard() {
 											<span className="emp-dir-avatar" style={getAvatarStyle(rowData.Name)}>
 												{getInitials(rowData.Name)}
 											</span>
-											<span className="emp-dir-name-text">{rowData.Name}</span>
+											<span className="emp-dir-name-text">{highlightMatch(rowData.Name)}</span>
 										</span>
 									)}
 								/>
@@ -2375,7 +2468,7 @@ export default function Dashboard() {
 											<div className="emp-dir-cell-copy-wrap">
 												<a href={`tel:${rowData.Mobile}`} className="emp-dir-phone">
 													<i className="pi pi-phone" />
-													{rowData.Mobile}
+													{highlightMatch(rowData.Mobile)}
 												</a>
 												<button
 													type="button"
@@ -2399,7 +2492,7 @@ export default function Dashboard() {
 											<div className="emp-dir-cell-copy-wrap">
 												<a href={`mailto:${rowData.Email}`} className="emp-dir-mail-link">
 													<i className="pi pi-envelope" />
-													{rowData.Email}
+													{highlightMatch(rowData.Email)}
 												</a>
 												<button
 													type="button"
