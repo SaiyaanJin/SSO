@@ -10,11 +10,11 @@
   "8": "LeaveManagementTestCase",
   "9": "os",
   "10": "first_attr",
-  "11": "admin_reset_password",
+  "11": "token",
   "12": "route",
   "13": "App.js",
   "14": "admin_send_reset_otp",
-  "15": "admin_stats",
+  "15": "index.js",
   "17": "manifest.json",
   "18": "web-vitals",
   "19": "package.json",
@@ -26,9 +26,5 @@
   "25": "README.md",
   "26": "deploy_pswindowsupdate.ps1",
   "27": "enable_winrm_targets.ps1",
-  "28": "install_software.ps1",
-  "30": "browserslist",
-  "31": "add_security_headers",
-  "33": "extends",
-  "41": "xlsx"
+  "28": "install_software.ps1"
 }
