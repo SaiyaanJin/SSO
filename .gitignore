@@ -4,3 +4,8 @@ posoco_useful_info/
 hr_portal_downloads/
 __pycache__/
 *.py[cod]
+
+# Local secrets
+.env
+*.env
+!.env.example
