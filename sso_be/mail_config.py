@@ -7,23 +7,35 @@ import json
 # ==========================================
 # 1. AZURE APP CONFIGURATION
 # ==========================================
+# Credentials are read from environment variables, or from sso_be/.env
+# (gitignored). Never hardcode secrets here: GitHub push protection blocks them.
+
+def _load_dotenv():
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(env_path):
+        return
+    with open(env_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
 # Tenant ID: Identifies your Microsoft Entra ID (Azure AD) Directory
-TENANT_ID = "e379b993-43bd-4731-bc19-6d53a41c53af"
+TENANT_ID = os.getenv("SSO_MAIL_TENANT_ID", "")
 
 # Client ID: Identifies this specific Application registered in Azure
-CLIENT_ID = "131ae3cf-00cf-475a-80d4-574d25c24004"
-# CLIENT_ID = "REDACTED"
+CLIENT_ID = os.getenv("SSO_MAIL_CLIENT_ID", "")
 
-
-# Client Secret: The password/secret value generated for this App (Must keep confidential)
-# Make sure to copy the actual 'Value' column from Azure, not the 'Secret ID'.
-
-# CLIENT_SECRET = "REDACTED"
-CLIENT_SECRET = "REDACTED"
+# Client Secret: the 'Value' column from Azure, not the 'Secret ID'.
+CLIENT_SECRET = os.getenv("SSO_MAIL_CLIENT_SECRET", "")
 
 # Mailbox to send emails from (Must be a valid email under your tenant)
-SENDER = "alerts_erldc@grid-india.in"
-# SENDER = "erldcnotifications@grid-india.in"
+SENDER = os.getenv("SSO_MAIL_SENDER", "alerts_erldc@grid-india.in")
 
 # ==========================================
 # 2. HELPER FUNCTION: GET ACCESS TOKEN
