@@ -73,6 +73,9 @@ export default function AppCard({
 			className={`app-card app-card--${accent || "blue"}${dropdownOpen ? " app-card--menu-open" : ""}`}
 			style={{ "--i": Math.min(index, 12) }}
 		>
+			{/* Glow that follows the spark circling the border */}
+			<span className="app-card__spark" aria-hidden="true"><span /></span>
+
 			{/* Stretched hit area: the whole card opens the application */}
 			<button
 				type="button"
@@ -112,7 +115,10 @@ export default function AppCard({
 
 			<div className="app-card__media">
 				{imageSrc ? <img src={imageSrc} alt="" loading="lazy" /> : <span className="app-card__media-fallback" />}
+				<span className="app-card__scan" aria-hidden="true" />
+				<span className="app-card__corners" aria-hidden="true" />
 				{category && <span className="app-card__category">{category}</span>}
+				<span className="app-card__status" aria-hidden="true">SSO</span>
 			</div>
 
 			<span className="app-card__icon" aria-hidden="true">
@@ -124,8 +130,19 @@ export default function AppCard({
 					<h2>{title}</h2>
 					<p>{desc}</p>
 				</div>
-				<span className="app-card__go" aria-hidden="true">
-					<i className={hasLinks ? "pi pi-chevron-down" : "pi pi-arrow-right"} />
+			</div>
+
+			<div className="app-card__foot" aria-hidden="true">
+				<span className="app-card__wave">
+					<svg viewBox="0 0 240 26" preserveAspectRatio="none">
+						<path d="M0 13 Q7.5 3 15 13 T30 13 T45 13 T60 13 L66 13 L70 2 L74 24 L78 13 Q85.5 3 93 13 T108 13 L120 13 M120 13 Q127.5 3 135 13 T150 13 T165 13 T180 13 L186 13 L190 2 L194 24 L198 13 Q205.5 3 213 13 T228 13 L240 13" />
+					</svg>
+				</span>
+				<span className="app-card__go">
+					{hasLinks ? "Versions" : "Launch"}
+					<span className="app-card__go-icon">
+						<i className={hasLinks ? "pi pi-chevron-down" : "pi pi-arrow-right"} />
+					</span>
 				</span>
 			</div>
 
