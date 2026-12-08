@@ -3673,7 +3673,10 @@ def _run_remote_shutdown(hostname: str, shutdown_type: str, delay: int, message:
     flag = "/r" if shutdown_type == "restart" else "/s"
     force_flag = " /f" if force else ""
     msg_flag = f" /c '{_ps_single_quote(message[:512])}'" if message else ""  # shutdown /c max = 512 chars
-    script = f"shutdown.exe /t {int(delay)} {flag}{force_flag}{msg_flag}"
+    script = (
+        f'& "$env:WINDIR\\System32\\shutdown.exe" /t {int(delay)} {flag}{force_flag}{msg_flag}; '
+        f'if ($LASTEXITCODE -ne 0) {{ Write-Error "shutdown.exe exited with code $LASTEXITCODE" }}'
+    )
 
     logger.info("Issuing remote %s via WinRM: target=%s delay=%ds force=%s",
                 shutdown_type, hostname, delay, force)
@@ -3797,6 +3800,179 @@ def admin_computers_ip_addresses():
     return jsonify({"computers": computers, "resolved_at": now_utc().isoformat()})
 
 
+# ── Live online / logged-on user status (user PCs only) ───────────────────
+import ipaddress as _ipaddress
+
+# User workstations. Anything outside this range is a critical PC/server and
+# is never contacted by the status poller.
+_USER_PC_IP_MIN = _ipaddress.ip_address(os.getenv("SSO_USER_PC_IP_MIN", "10.3.101.51"))
+_USER_PC_IP_MAX = _ipaddress.ip_address(os.getenv("SSO_USER_PC_IP_MAX", "10.3.101.254"))
+# Last status check, persisted so the console shows it by default without
+# contacting any PC; only an explicit refresh (?refresh=1) probes again.
+_STATUS_FILE = os.path.join(DATA_DIR, "computer_status.json")
+_status_cache = {"data": None}
+_status_lock = threading.Lock()
+
+
+def _load_saved_status():
+    if _status_cache["data"] is None:
+        try:
+            with open(_STATUS_FILE, encoding="utf-8") as f:
+                _status_cache["data"] = _json.load(f)
+        except (OSError, ValueError):
+            pass
+    return _status_cache["data"]
+
+
+def _save_status(data):
+    _status_cache["data"] = data
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = _STATUS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            _json.dump(data, f)
+        os.replace(tmp, _STATUS_FILE)
+    except OSError as exc:
+        logger.warning("Could not persist computer status: %s", exc)
+
+_LOGGED_ON_SCRIPT = r"""
+$console = (Get-CimInstance Win32_ComputerSystem).UserName
+$active = @()
+$q = @(& "$env:WINDIR\System32\quser.exe" 2>$null)
+if ($q.Count -gt 1) {
+    # usernames may contain spaces: cut the fixed-width USERNAME column
+    $end = $q[0].IndexOf('SESSIONNAME')
+    foreach ($l in $q | Select-Object -Skip 1) {
+        if ($l -match '\sActive\s' -and $end -gt 1 -and $l.Length -gt $end) {
+            $active += $l.Substring(1, $end - 1).Trim()
+        }
+    }
+}
+[PSCustomObject]@{ console = $console; active = @($active) } | ConvertTo-Json -Compress
+"""
+
+
+def _is_user_pc_ip(ip) -> bool:
+    try:
+        return _USER_PC_IP_MIN <= _ipaddress.ip_address(ip) <= _USER_PC_IP_MAX
+    except (ValueError, TypeError):
+        return False
+
+
+def _tcp_open(ip: str, port: int, timeout: float = 2.0) -> bool:
+    try:
+        with socket.create_connection((ip, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _ping(ip: str, timeout_ms: int = 1000) -> bool:
+    """One ICMP echo via the system ping.exe (no raw-socket privileges needed)."""
+    try:
+        r = subprocess.run(
+            [os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "System32", "ping.exe"),
+             "-n", "1", "-w", str(timeout_ms), ip],
+            capture_output=True, text=True, timeout=timeout_ms / 1000 + 3,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        # "TTL=" only appears in a genuine echo reply (not "Destination host unreachable")
+        return r.returncode == 0 and "TTL=" in r.stdout.upper()
+    except Exception:
+        return False
+
+
+def _probe_computer_status(sam: str, dns_hostname: str) -> dict:
+    """Online + logged-on user for one computer. Never contacts IPs outside
+    the user-PC range."""
+    entry = {"Emp_id": sam, "IP": None, "Monitored": False, "Online": None, "User": None, "Error": None}
+    ip = _resolve_ip(dns_hostname)
+    entry["IP"] = ip
+    if not ip:
+        entry["Error"] = "No DNS record"
+        return entry
+    if not _is_user_pc_ip(ip):
+        return entry  # critical PC / server — not monitored
+    entry["Monitored"] = True
+    winrm_up = _tcp_open(ip, _WINRM_PORT)
+    entry["Online"] = winrm_up or _ping(ip) or _tcp_open(ip, 445)
+    if not entry["Online"]:
+        return entry
+    if not winrm_up:
+        entry["Error"] = "WinRM not enabled"
+        return entry
+    ok, out, err = _run_ps_remote(dns_hostname, _LOGGED_ON_SCRIPT, timeout=20)
+    if not ok:
+        # Kerberos rejects stale DNS records (IP now belongs to another PC)
+        if "principal name is incorrect" in (err or ""):
+            # the machine answering at this IP is a different PC
+            entry["Online"] = None
+            entry["Error"] = "Stale DNS record (IP belongs to another PC)"
+        else:
+            entry["Error"] = "Could not query user"
+        return entry
+    try:
+        data = _json.loads(out[out.index("{"):])
+    except (ValueError, _json.JSONDecodeError):
+        entry["Error"] = "Could not query user"
+        return entry
+    active = data.get("active") or []
+    if isinstance(active, str):
+        active = [active]
+    console = (data.get("console") or "").split("\\")[-1]
+    users = [u for u in ([console] if console else []) + active if u]
+    entry["User"] = ", ".join(dict.fromkeys(u.lower() for u in users)) or None
+    return entry
+
+
+@app.route("/admin/computers/status", methods=["GET"])
+@_require_it_admin
+def admin_computers_status():
+    """Online state and currently logged-on user of every user PC.
+
+    Without ?refresh=1 the last saved result is returned and no PC is
+    contacted (empty list if no check has been run yet). With ?refresh=1 a
+    new check runs and is saved. Only computers whose IP is in the user-PC
+    range are contacted; all others are returned with Monitored=false.
+    """
+    force = request.args.get("refresh") in ("1", "true")
+    if not force:
+        saved = _load_saved_status()
+        return jsonify(saved or {"computers": [], "checked_at": None})
+
+    with _status_lock:
+
+        conn = None
+        try:
+            conn = admin_ldap_connection()
+            result = conn.search_s(settings.ldap_base_dn, ldap.SCOPE_SUBTREE,
+                                   "(objectClass=computer)", ["sAMAccountName", "dNSHostName"])
+        except Exception as exc:
+            logger.error("admin_computers_status: LDAP query failed: %s", exc)
+            return json_error("Failed to query computer accounts from Active Directory", 500)
+        finally:
+            if conn:
+                try:
+                    conn.unbind_s()
+                except Exception:
+                    pass
+
+        targets = []
+        for dn, attrs in (result or []):
+            sam = first_attr(attrs, "sAMAccountName", "") if dn else ""
+            if sam:
+                targets.append((sam, first_attr(attrs, "dNSHostName", "")))
+
+        with ThreadPoolExecutor(max_workers=32) as pool:
+            computers = list(pool.map(lambda t: _probe_computer_status(*t), targets))
+
+        data = {"computers": computers, "checked_at": now_utc().isoformat()}
+        _save_status(data)
+        logger.info("Computer status refreshed by %s: %d online",
+                    request.sso_user.get("User", "?"), sum(1 for c in computers if c["Online"]))
+        return jsonify(data)
+
+
 @app.route("/admin/computers/<computer_id>/shutdown", methods=["POST"])
 @_require_it_admin
 def admin_computer_shutdown(computer_id):
@@ -3905,6 +4081,15 @@ _MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 _PS_SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ps_scripts")
 
 
+# Prepended to every remote script. Some PCs have a machine PATH that no
+# longer contains System32 (third-party installers overwrite it), which
+# makes hostname/shutdown/msiexec/powershell unresolvable by name.
+_PS_PATH_FIX = (
+    '$env:Path = "$env:WINDIR\\System32;$env:WINDIR;$env:WINDIR\\System32\\Wbem;'
+    '$env:WINDIR\\System32\\WindowsPowerShell\\v1.0;" + $env:Path\n'
+)
+
+
 def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
     """Execute a PowerShell script on a remote host via pypsrp (PSRP/WinRM).
 
@@ -3924,20 +4109,23 @@ def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
         admin_user = settings.ldap_admin_user
         admin_pass = settings.ldap_admin_password
 
+        # Connect by FQDN: the backend runs as a SYSTEM scheduled task whose
+        # DNS suffix search list is not guaranteed, so short names may not
+        # resolve; Kerberos SPNs also match the FQDN (HTTP/<fqdn>).
         with WSMan(
-            short,
+            hostname,
             username=admin_user,
             password=admin_pass,
             auth="negotiate",
             ssl=False,
             port=5985,
-            connection_timeout=30,
+            connection_timeout=15,
             read_timeout=timeout,
             cert_validation=False,
         ) as wsman:
             with RunspacePool(wsman) as pool:
                 ps = PowerShell(pool)
-                ps.add_script(script)
+                ps.add_script(_PS_PATH_FIX + script)
                 ps.invoke()
 
                 stdout = "\n".join([str(o) for o in ps.output]) if ps.output else ""
@@ -3981,14 +4169,152 @@ def _run_ps_remote_subprocess(hostname: str, script: str, timeout: int = 300):
         return False, "", str(exc)
 
 
+_WINRM_PORT = 5985
+
+
+def _winrm_preflight(hostname: str):
+    """Fast reachability check for WinRM before opening a PSRP session.
+
+    Returns None when the port answers, else a human-readable reason. This
+    turns a 15-30 s opaque urllib3 timeout into a ~3 s, actionable message,
+    which also keeps bulk operations from stalling on powered-off PCs.
+    """
+    short = _short_hostname(hostname)
+    try:
+        ip = socket.gethostbyname(hostname)
+    except OSError:
+        return (f"{short}: DNS name '{hostname}' does not resolve — the PC is offline "
+                f"for a long time or the computer account is stale.")
+    try:
+        with socket.create_connection((ip, _WINRM_PORT), timeout=3):
+            return None
+    except socket.timeout:
+        return (f"{short} ({ip}) is unreachable on WinRM port {_WINRM_PORT} — the PC is "
+                f"powered off, or a firewall between the SSO server and the client network "
+                f"(or Windows Firewall on the PC) blocks TCP {_WINRM_PORT}/445. Enable WinRM "
+                f"with ps_scripts/enable_winrm_targets.ps1 (GPO) and allow the SSO server "
+                f"through the network firewall.")
+    except ConnectionRefusedError:
+        return (f"{short} ({ip}) refused the connection on port {_WINRM_PORT} — the WinRM "
+                f"service is not listening. Run ps_scripts/enable_winrm_targets.ps1 on it.")
+    except OSError as exc:
+        return f"{short} ({ip}) is unreachable on port {_WINRM_PORT}: {exc}"
+
+
 def _execute_remote(hostname: str, script: str, timeout: int = 300):
     """Try pypsrp first, fall back to subprocess Invoke-Command."""
+    if not hostname:
+        return False, "", "No hostname provided"
+    reason = _winrm_preflight(hostname)
+    if reason:
+        logger.warning("WinRM preflight failed: %s", reason)
+        return False, "", reason
     try:
         import pypsrp  # noqa: F401
         return _run_ps_remote(hostname, script, timeout)
     except ImportError:
         logger.warning("pypsrp not installed, falling back to subprocess")
         return _run_ps_remote_subprocess(hostname, script, timeout)
+
+
+def _execute_remote_as_system(hostname: str, script: str, timeout: int = 1800):
+    """Run `script` on the target as NT AUTHORITY\\SYSTEM via a one-shot
+    scheduled task, wait for it, and return its output.
+
+    The Windows Update Agent refuses to download/install updates from a
+    remote (network-logon) WinRM session with E_ACCESSDENIED (0x80070005),
+    and searches against Microsoft Update can fail the same way. Running the
+    work inside a locally-launched SYSTEM task (the Invoke-WUJob pattern)
+    avoids that restriction.
+    """
+    if "\n'@" in script:
+        raise ValueError("script must not contain a line starting with '@")
+    wait_secs = max(60, int(timeout) - 30)
+    wrapper = f"""
+$ErrorActionPreference = 'Stop'
+$inner = @'
+{_PS_PATH_FIX}{script}
+'@
+$id   = 'SSO_Remote_' + [guid]::NewGuid().ToString('N')
+$dir  = Join-Path $env:WINDIR 'Temp'
+$ps1  = Join-Path $dir "$id.ps1"
+$out  = Join-Path $dir "$id.out"
+$err  = Join-Path $dir "$id.err"
+Set-Content -Path $ps1 -Value $inner -Encoding UTF8
+$arg = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command `"& '$ps1' 1> '$out' 2> '$err'; exit `$LASTEXITCODE`""
+$psExe     = Join-Path $env:WINDIR 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+$action    = New-ScheduledTaskAction -Execute $psExe -Argument $arg
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds {wait_secs + 60})
+Register-ScheduledTask -TaskName $id -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+try {{
+    Start-ScheduledTask -TaskName $id
+    $deadline = (Get-Date).AddSeconds({wait_secs})
+    do {{
+        Start-Sleep -Seconds 3
+        $state = (Get-ScheduledTask -TaskName $id).State
+        $info  = Get-ScheduledTaskInfo -TaskName $id
+        $pending = ($state -eq 'Running') -or ($info.LastTaskResult -eq 267011) -or ($info.LastTaskResult -eq 267009)
+    }} while ($pending -and (Get-Date) -lt $deadline)
+    if ($pending) {{
+        Stop-ScheduledTask -TaskName $id -ErrorAction SilentlyContinue
+        throw "Timed out after {wait_secs}s waiting for the SYSTEM task to finish"
+    }}
+    $code = $info.LastTaskResult
+    $o = if (Test-Path $out) {{ (Get-Content $out -Raw) }} else {{ '' }}
+    $e = if (Test-Path $err) {{ (Get-Content $err -Raw) }} else {{ '' }}
+    if ($code -ne 0) {{ throw "exit code ${{code}}: $e $o".Trim() }}
+    if ($o) {{ Write-Output $o.Trim() }}
+}} finally {{
+    Unregister-ScheduledTask -TaskName $id -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-Item $ps1, $out, $err -Force -ErrorAction SilentlyContinue
+}}
+"""
+    return _execute_remote(hostname, wrapper, timeout=timeout)
+
+
+def _copy_installer_to_target(src_path: str, hostname: str, safe_name: str):
+    """Copy an installer to \\\\<host>\\C$\\Temp using the domain admin
+    service account.
+
+    The backend runs as SYSTEM, whose network identity (the server's
+    machine account) has no rights on workstation admin shares, so a plain
+    shutil.copy fails with "Access is denied". Authenticate the UNC session
+    explicitly first. Returns (ok, error_message).
+    """
+    share = f"\\\\{hostname}\\C$"
+    connected = False
+    try:
+        import win32wnet
+        import win32netcon
+        nr = win32wnet.NETRESOURCE()
+        nr.dwType = win32netcon.RESOURCETYPE_DISK
+        nr.lpRemoteName = share
+        try:
+            win32wnet.WNetAddConnection2(nr, settings.ldap_admin_password,
+                                         settings.ldap_admin_user, 0)
+            connected = True
+        except Exception as exc:
+            # 1219 = a session to this server already exists with other
+            # credentials; try the copy anyway — it may already be authorised.
+            logger.warning("WNetAddConnection2 %s: %s", share, exc)
+    except ImportError:
+        logger.warning("pywin32 not available; copying installer without explicit credentials")
+
+    try:
+        dest_dir = os.path.join(share, "Temp")
+        os.makedirs(dest_dir, exist_ok=True)
+        shutil.copy2(src_path, os.path.join(dest_dir, safe_name))
+        return True, None
+    except Exception as exc:
+        return False, (f"Failed to copy installer to {share}\\Temp: {exc}. "
+                       f"Ensure TCP 445 is reachable and the admin share is enabled.")
+    finally:
+        if connected:
+            try:
+                win32wnet.WNetCancelConnection2(share, 0, True)
+            except Exception:
+                pass
 
 
 def _safe_filename(name: str) -> str:
@@ -4123,28 +4449,24 @@ def admin_computer_install_software(computer_id):
 
     short = _short_hostname(hostname)
 
-    # Step 1: Copy installer to target via admin share
-    unc_dest = f"\\\\{short}\\C$\\Temp"
-    remote_installer = f"C:\\Temp\\{safe_name}"
+    # Step 0: Fail fast with a clear reason if the PC is unreachable
+    reason = _winrm_preflight(hostname)
+    if reason:
+        return json_error(reason, 503)
 
-    try:
-        # Ensure C:\Temp exists on target (via UNC)
-        os.makedirs(unc_dest, exist_ok=True)
-        dest_file = os.path.join(unc_dest, safe_name)
-        shutil.copy2(src_path, dest_file)
-        logger.info("Copied installer to %s", dest_file)
-    except Exception as exc:
-        logger.error("Failed to copy installer to %s: %s", unc_dest, exc)
-        return json_error(
-            f"Failed to copy installer to {short}: {exc}. "
-            f"Ensure the admin share \\\\{short}\\C$ is accessible.", 500
-        )
+    # Step 1: Copy installer to target via admin share (as the domain admin account)
+    remote_installer = f"C:\\Temp\\{safe_name}"
+    ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
+    if not ok:
+        logger.error("Installer copy failed for %s: %s", short, copy_err)
+        return json_error(copy_err, 500)
+    logger.info("Copied installer %s to %s", safe_name, short)
 
     # Step 2: Execute silent install remotely
     if installer_type == "msi":
         args = silent_args if silent_args else "/qn /norestart"
         ps_script = (
-            f'$proc = Start-Process -FilePath "msiexec.exe" '
+            f'$proc = Start-Process -FilePath "$env:WINDIR\\System32\\msiexec.exe" '
             f'-ArgumentList "/i `"{remote_installer}`" {args}" '
             f'-Wait -PassThru -NoNewWindow; '
             f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
@@ -4224,21 +4546,23 @@ def admin_computers_bulk_install():
 
         short = _short_hostname(hostname)
 
-        # Copy installer
-        unc_dest = f"\\\\{short}\\C$\\Temp"
+        reason = _winrm_preflight(hostname)
+        if reason:
+            failed_list.append({"id": cid, "error": reason})
+            continue
+
+        # Copy installer (as the domain admin account)
         remote_installer = f"C:\\Temp\\{safe_name}"
-        try:
-            os.makedirs(unc_dest, exist_ok=True)
-            shutil.copy2(src_path, os.path.join(unc_dest, safe_name))
-        except Exception as exc:
-            failed_list.append({"id": cid, "error": f"Copy failed: {exc}"})
+        ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
+        if not ok:
+            failed_list.append({"id": cid, "error": copy_err})
             continue
 
         # Build install script
         if installer_type == "msi":
             args = silent_args if silent_args else "/qn /norestart"
             ps_script = (
-                f'$proc = Start-Process -FilePath "msiexec.exe" '
+                f'$proc = Start-Process -FilePath "$env:WINDIR\\System32\\msiexec.exe" '
                 f'-ArgumentList "/i `"{remote_installer}`" {args}" '
                 f'-Wait -PassThru -NoNewWindow; '
                 f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
@@ -4320,56 +4644,145 @@ $apps | Sort-Object DisplayName -Unique |
 
 # ── Windows Update Scan & Install ─────────────────────────────────────────
 
+_WU_RESULT_CODES = "@{0='NotStarted';1='InProgress';2='Succeeded';3='SucceededWithErrors';4='Failed';5='Aborted'}"
+
+_WU_SCAN_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    $session  = New-Object -ComObject Microsoft.Update.Session
+    $session.ClientApplicationID = 'SSO Admin Console'
+    $searcher = $session.CreateUpdateSearcher()
+    $found    = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+    $result = foreach ($u in $found.Updates) {
+        $kb = @($u.KBArticleIDs | ForEach-Object { "KB$_" }) -join ','
+        [PSCustomObject]@{
+            KB           = if ($kb) { $kb } else { $u.Identity.UpdateID }
+            Title        = $u.Title
+            SizeMB       = [math]::Round([double]$u.MaxDownloadSize / 1MB, 1)
+            Severity     = if ($u.MsrcSeverity) { $u.MsrcSeverity } else { 'Unspecified' }
+            IsDownloaded = [bool]$u.IsDownloaded
+            IsMandatory  = [bool]$u.IsMandatory
+        }
+    }
+    ConvertTo-Json -InputObject @($result) -Depth 3 -Compress
+} catch {
+    Write-Output "Scan failed: $_"
+    exit 1
+}
+"""
+
+
+def _sanitize_update_ids(kb_ids):
+    """Keep only well-formed KB numbers / update GUIDs (they are embedded in
+    a PowerShell script). Accepts 'KB123', '123', 'KB1,KB2' and GUIDs."""
+    import re
+    out = []
+    for raw in kb_ids if isinstance(kb_ids, list) else []:
+        for part in str(raw).split(","):
+            part = part.strip()
+            if re.fullmatch(r"(?i)(KB)?\d{4,8}", part):
+                out.append("KB" + re.sub(r"(?i)^KB", "", part))
+            elif re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", part):
+                out.append(part.lower())
+    return sorted(set(out))
+
+
+def _wu_install_script(kb_ids, auto_reboot: bool) -> str:
+    """PowerShell (run as SYSTEM on the target) that downloads and installs
+    pending updates via the WUA COM API. Empty kb_ids = all pending updates.
+    Prints JSON {results: [...], reboot_required: bool}; exit 1 if every
+    selected update failed."""
+    ids = _sanitize_update_ids(kb_ids)
+    id_list = ",".join(f"'{i}'" for i in ids)
+    reboot = "$true" if auto_reboot else "$false"
+    return f"""
+$ErrorActionPreference = 'Stop'
+try {{
+    $wanted   = @({id_list})
+    $codes    = {_WU_RESULT_CODES}
+    $session  = New-Object -ComObject Microsoft.Update.Session
+    $session.ClientApplicationID = 'SSO Admin Console'
+    $searcher = $session.CreateUpdateSearcher()
+    $found    = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+    $coll     = New-Object -ComObject Microsoft.Update.UpdateColl
+    foreach ($u in $found.Updates) {{
+        $ids = @($u.KBArticleIDs | ForEach-Object {{ "KB$_" }}) + @($u.Identity.UpdateID.ToLower())
+        if ($wanted.Count -eq 0 -or @($ids | Where-Object {{ $wanted -contains $_ }}).Count -gt 0) {{
+            if (-not $u.EulaAccepted) {{ $u.AcceptEula() }}
+            [void]$coll.Add($u)
+        }}
+    }}
+    if ($coll.Count -eq 0) {{
+        Write-Output '{{"results":[],"reboot_required":false}}'
+        exit 0
+    }}
+    $dl = $session.CreateUpdateDownloader()
+    $dl.Updates = $coll
+    [void]$dl.Download()
+    $inst = $session.CreateUpdateInstaller()
+    $inst.Updates = $coll
+    $res = $inst.Install()
+    $out = for ($i = 0; $i -lt $coll.Count; $i++) {{
+        $u = $coll.Item($i)
+        $r = $res.GetUpdateResult($i)
+        [PSCustomObject]@{{
+            KB      = (@($u.KBArticleIDs | ForEach-Object {{ "KB$_" }}) -join ',')
+            Title   = $u.Title
+            Result  = $codes[[int]$r.ResultCode]
+            HResult = ('0x{{0:X8}}' -f $r.HResult)
+        }}
+    }}
+    $out = @($out)
+    $reboot = [bool]$res.RebootRequired
+    if ($reboot -and {reboot}) {{
+        & "$env:WINDIR\\System32\\shutdown.exe" /r /t 120 /c 'Windows Updates were installed by IT. This PC will restart in 2 minutes.'
+    }}
+    $json = [PSCustomObject]@{{ results = $out; reboot_required = $reboot }} | ConvertTo-Json -Depth 4 -Compress
+    Write-Output $json
+    $failed = @($out | Where-Object {{ $_.Result -in @('Failed', 'Aborted', 'NotStarted') }})
+    if ($failed.Count -eq $out.Count) {{ exit 1 }}
+}} catch {{
+    Write-Output "Install failed: $_"
+    exit 1
+}}
+"""
+
+
+def _parse_wu_install_output(stdout: str) -> dict:
+    text = (stdout or "").strip()
+    i = text.find("{")
+    if i < 0:
+        return {"results": [], "reboot_required": False}
+    try:
+        data = _json.loads(text[i:])
+    except _json.JSONDecodeError:
+        return {"results": [], "reboot_required": False, "raw_output": text}
+    results = data.get("results") or []
+    if isinstance(results, dict):
+        results = [results]
+    return {"results": results, "reboot_required": bool(data.get("reboot_required"))}
+
+
 @app.route("/admin/computers/<computer_id>/scan-updates", methods=["POST"])
 @_require_it_admin
 def admin_computer_scan_updates(computer_id):
     """Scan a remote computer for available Windows Updates.
 
-    Uses PSWindowsUpdate module via a scheduled task (Invoke-WUJob pattern)
-    to avoid WUA access-denied issues over remote sessions.
+    Uses the built-in Windows Update Agent COM API inside a SYSTEM scheduled
+    task (Invoke-WUJob pattern) to avoid WUA access-denied issues over remote
+    sessions; no PSWindowsUpdate module is required on the target.
     Returns list of available updates.
     """
     hostname = _resolve_dns_for_computer(computer_id)
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
-    # We use a simpler approach: direct Get-WindowsUpdate via PSRP
-    # If it fails with access denied, we fall back to the scheduled task approach
-    ps_script = r"""
-$ErrorActionPreference = 'Stop'
-try {
-    Import-Module PSWindowsUpdate -ErrorAction Stop
-    $updates = Get-WindowsUpdate -MicrosoftUpdate -ErrorAction Stop
-    $result = @()
-    foreach ($u in $updates) {
-        $result += [PSCustomObject]@{
-            KB         = ($u.KBArticleID -join ',')
-            Title      = $u.Title
-            SizeMB     = if ($u.MaxDownloadSize) { [math]::Round($u.MaxDownloadSize / 1MB, 1) } else { 0 }
-            Severity   = if ($u.MsrcSeverity) { $u.MsrcSeverity } else { 'Unspecified' }
-            IsDownloaded = [bool]$u.IsDownloaded
-            IsMandatory  = [bool]$u.IsMandatory
-        }
-    }
-    if ($result.Count -gt 0) {
-        $result | ConvertTo-Json -Depth 3 -Compress
-    } else {
-        Write-Output '[]'
-    }
-} catch {
-    Write-Error "Scan failed: $_"
-    exit 1
-}
-"""
-    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=300)
+    # Runs inside a SYSTEM scheduled task on the target (see
+    # _execute_remote_as_system): WUA rejects remote-session callers.
+    ps_script = _WU_SCAN_SCRIPT
+    success, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=600)
 
     if not success:
-        # Check if it's a PSWindowsUpdate not installed error
-        if "PSWindowsUpdate" in stderr:
-            return json_error(
-                f"PSWindowsUpdate module is not installed on {_short_hostname(hostname)}. "
-                f"Deploy it using the deploy_pswindowsupdate.ps1 script.", 500
-            )
         return json_error(f"Update scan failed on {_short_hostname(hostname)}: {stderr}", 500)
 
     try:
@@ -4398,41 +4811,10 @@ def admin_computer_install_updates(computer_id):
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
-    # Build the install script
-    reboot_flag = "-AutoReboot" if auto_reboot else "-IgnoreReboot"
-
-    if kb_ids and isinstance(kb_ids, list):
-        kb_str = "','".join([str(k).strip() for k in kb_ids])
-        kb_param = f"-KBArticleID @('{kb_str}')"
-    else:
-        kb_param = ""
-
-    ps_script = f"""
-$ErrorActionPreference = 'Stop'
-try {{
-    Import-Module PSWindowsUpdate -ErrorAction Stop
-    $results = Install-WindowsUpdate -MicrosoftUpdate {kb_param} -AcceptAll {reboot_flag} -Confirm:$false
-    $output = @()
-    foreach ($r in $results) {{
-        $output += [PSCustomObject]@{{
-            KB     = $r.KB
-            Title  = $r.Title
-            Status = "$($r.Status)"
-            Result = "$($r.Result)"
-        }}
-    }}
-    if ($output.Count -gt 0) {{
-        $output | ConvertTo-Json -Depth 3 -Compress
-    }} else {{
-        Write-Output '[]'
-    }}
-}} catch {{
-    Write-Error "Install failed: $_"
-    exit 1
-}}
-"""
-    # Updates can take a long time — allow up to 30 minutes
-    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=1800)
+    ps_script = _wu_install_script(kb_ids, auto_reboot)
+    # Updates can take a long time — allow up to 30 minutes. Must run as a
+    # local SYSTEM task: WUA refuses download/install from a WinRM session.
+    success, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=1800)
     admin_user = request.sso_user.get("User", "?")
 
     if not success:
@@ -4440,22 +4822,22 @@ try {{
         return json_error(f"Update installation failed on {_short_hostname(hostname)}: {stderr}", 500)
 
     logger.info("Update install OK on %s (%s) by %s", computer_id, hostname, admin_user)
-    try:
-        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
-        if isinstance(data, dict):
-            data = [data]
-        return jsonify({
-            "message": f"Updates installed on {_short_hostname(hostname)}",
-            "hostname": hostname,
-            "results": data,
-        })
-    except _json.JSONDecodeError:
-        return jsonify({
-            "message": f"Updates installed on {_short_hostname(hostname)}",
-            "hostname": hostname,
-            "results": [],
-            "raw_output": stdout,
-        })
+    info = _parse_wu_install_output(stdout)
+    results = info.get("results", [])
+    short = _short_hostname(hostname)
+    if not results:
+        message = f"No matching updates to install on {short}"
+    else:
+        ok_n = sum(1 for r in results if str(r.get("Result", "")).startswith("Succeeded"))
+        message = f"{ok_n} of {len(results)} update(s) installed on {short}"
+        if info.get("reboot_required"):
+            message += " — restart scheduled" if auto_reboot else " — a restart is required"
+    return jsonify({
+        "message": message,
+        "hostname": hostname,
+        "results": results,
+        "reboot_required": bool(info.get("reboot_required")),
+    })
 
 
 @app.route("/admin/computers/bulk-install-updates", methods=["POST"])
@@ -4476,24 +4858,7 @@ def admin_computers_bulk_install_updates():
     if not computer_ids or not isinstance(computer_ids, list):
         return json_error("computer_ids must be a non-empty list", 400)
 
-    reboot_flag = "-AutoReboot" if auto_reboot else "-IgnoreReboot"
-    if kb_ids and isinstance(kb_ids, list):
-        kb_str = "','".join([str(k).strip() for k in kb_ids])
-        kb_param = f"-KBArticleID @('{kb_str}')"
-    else:
-        kb_param = ""
-
-    ps_script = f"""
-$ErrorActionPreference = 'Stop'
-try {{
-    Import-Module PSWindowsUpdate -ErrorAction Stop
-    Install-WindowsUpdate -MicrosoftUpdate {kb_param} -AcceptAll {reboot_flag} -Confirm:$false | Out-Null
-    Write-Output "SUCCESS"
-}} catch {{
-    Write-Error "Install failed: $_"
-    exit 1
-}}
-"""
+    ps_script = _wu_install_script(kb_ids, auto_reboot)
 
     admin_user = request.sso_user.get("User", "?")
     success_ids = []
@@ -4505,7 +4870,7 @@ try {{
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
             continue
 
-        ok, stdout, stderr = _execute_remote(hostname, ps_script, timeout=1800)
+        ok, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=1800)
         if ok:
             success_ids.append(cid)
             logger.info("Bulk update OK: %s (%s)", cid, _short_hostname(hostname))
