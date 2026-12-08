@@ -18,6 +18,17 @@ import "./AdminConsole.css";
 
 const API_BASE = "https://sso.erldc.in:5000";
 
+// User workstations live in 10.3.101.51 – 10.3.101.254. Everything else
+// (servers, SCADA/critical PCs) is "critical" and should be handled with care.
+const USER_PC_SUBNET = "10.3.101.";
+const USER_PC_HOST_MIN = 51;
+const USER_PC_HOST_MAX = 254;
+const isUserPcIp = (ip) => {
+	if (!ip || !ip.startsWith(USER_PC_SUBNET)) return false;
+	const host = Number(ip.slice(USER_PC_SUBNET.length));
+	return Number.isInteger(host) && host >= USER_PC_HOST_MIN && host <= USER_PC_HOST_MAX;
+};
+
 const DEPARTMENTS = [
 	{ label: "Information Technology (IT)", value: "IT" },
 	{ label: "Market Operation (MO)",        value: "MO" },
@@ -124,6 +135,9 @@ export default function AdminConsole() {
 	const [computerIps,           setComputerIps]           = useState({}); // Emp_id -> ip | null
 	const [ipsLoading,            setIpsLoading]            = useState(false);
 	const [ipsResolvedAt,         setIpsResolvedAt]         = useState(null);
+	const [computerStatus,        setComputerStatus]        = useState({}); // Emp_id -> { Online, User, Monitored, Error }
+	const [statusLoading,         setStatusLoading]         = useState(false);
+	const [statusCheckedAt,       setStatusCheckedAt]       = useState(null);
 
 	// Software Repository
 	const [softwareRepoFiles,     setSoftwareRepoFiles]     = useState([]);
@@ -145,6 +159,7 @@ export default function AdminConsole() {
 	const [scanTarget,            setScanTarget]            = useState(null);
 	const [scanResults,           setScanResults]           = useState([]);
 	const [scanLoading,           setScanLoading]           = useState(false);
+	const [scanError,             setScanError]             = useState("");
 	const [selectedKBs,           setSelectedKBs]           = useState([]);
 	const [installUpdatesLoading, setInstallUpdatesLoading] = useState(false);
 
@@ -153,12 +168,14 @@ export default function AdminConsole() {
 	const [installedSwTarget,     setInstalledSwTarget]     = useState(null);
 	const [installedSwList,       setInstalledSwList]       = useState([]);
 	const [installedSwLoading,    setInstalledSwLoading]    = useState(false);
+	const [installedSwError,      setInstalledSwError]      = useState("");
 
 	// Update History Dialog
 	const [updateHistoryDialog,   setUpdateHistoryDialog]   = useState(false);
 	const [updateHistoryTarget,   setUpdateHistoryTarget]   = useState(null);
 	const [updateHistoryList,     setUpdateHistoryList]     = useState([]);
 	const [updateHistoryLoading,  setUpdateHistoryLoading]  = useState(false);
+	const [updateHistoryError,    setUpdateHistoryError]    = useState("");
 
 	const toastRef = useRef(null);
 
@@ -234,6 +251,31 @@ export default function AdminConsole() {
 
 	useEffect(() => { fetchComputerIps(); }, [fetchComputerIps]);
 
+	// Online / signed-in user status (user PCs only — the backend never
+	// contacts critical PCs). On load we only read the last saved result;
+	// PCs are probed again only when "Refresh Status" is clicked (force=true).
+	const fetchComputerStatus = useCallback(async (force = false) => {
+		setStatusLoading(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/computers/status${force ? "?refresh=1" : ""}`, getHeaders());
+			const map = {};
+			(res.data.computers || []).forEach(c => { map[c.Emp_id] = c; });
+			setComputerStatus(map);
+			setStatusCheckedAt(res.data.checked_at ? new Date(res.data.checked_at) : null);
+			if (force) toast("success", "Status Refreshed", `${(res.data.computers || []).filter(c => c.Online).length} user PCs online`);
+		} catch (err) {
+			if (err.response?.status === 401 || err.response?.status === 403) {
+				navigate("/dashboard");
+			} else {
+				toast("error", "Status Refresh Failed", err.response?.data?.error || "Could not query computer status.");
+			}
+		} finally {
+			setStatusLoading(false);
+		}
+	}, [getHeaders, navigate, toast]);
+
+	useEffect(() => { fetchComputerStatus(); }, [fetchComputerStatus]);
+
 	// ── Filter ──────────────────────────────────────────────────────────
 	const onGlobalFilterChange = (e) => {
 		const value = e.target.value;
@@ -245,7 +287,17 @@ export default function AdminConsole() {
 	const userAccounts     = users.filter(u => u.ObjectType !== "computer");
 	const computerAccounts = users
 		.filter(u => u.ObjectType === "computer")
-		.map(c => ({ ...c, IP: computerIps[c.Emp_id] }));
+		.map(c => {
+			const st = computerStatus[c.Emp_id];
+			return {
+				...c,
+				IP: computerIps[c.Emp_id],
+				Online: st ? st.Online : undefined,          // true | false | null (unknown) | undefined (not loaded)
+				Monitored: st ? st.Monitored : undefined,
+				StatusError: st ? st.Error : null,
+				LoggedOnUser: st ? st.User : null,
+			};
+		});
 
 	// Filtered user list based on quick-filter pill + dept dropdown
 	const filteredUsers = userAccounts.filter(u => {
@@ -266,6 +318,10 @@ export default function AdminConsole() {
 		switch (quickFilter) {
 			case "active":   return c.Status === "Active";
 			case "disabled": return c.Status === "Disabled";
+			case "userpcs":  return isUserPcIp(c.IP);
+			case "online":   return c.Online === true;
+			case "offline":  return c.Online === false;
+			case "critical": return !!c.IP && !isUserPcIp(c.IP);
 			default:         return true;
 		}
 	});
@@ -778,13 +834,16 @@ export default function AdminConsole() {
 		setScanTarget(computer);
 		setScanResults([]);
 		setSelectedKBs([]);
+		setScanError("");
 		setScanLoading(true);
 		setScanUpdatesDialog(true);
 		try {
 			const res = await axios.post(`${API_BASE}/admin/computers/${computer.Emp_id}/scan-updates`, {}, getHeaders());
-			setScanResults(res.data || []);
+			setScanResults(Array.isArray(res.data) ? res.data : []);
 		} catch (err) {
-			toast("error", "Scan Failed", err.response?.data?.error || err.message);
+			const msg = err.response?.data?.error || err.message;
+			setScanError(msg);
+			toast("error", "Scan Failed", msg);
 		} finally {
 			setScanLoading(false);
 		}
@@ -827,13 +886,16 @@ export default function AdminConsole() {
 	const openInstalledSoftwareDialog = async (computer) => {
 		setInstalledSwTarget(computer);
 		setInstalledSwList([]);
+		setInstalledSwError("");
 		setInstalledSwLoading(true);
 		setInstalledSwDialog(true);
 		try {
 			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/installed-software`, getHeaders());
-			setInstalledSwList(res.data || []);
+			setInstalledSwList(Array.isArray(res.data) ? res.data : []);
 		} catch (err) {
-			toast("error", "Query Failed", err.response?.data?.error || err.message);
+			const msg = err.response?.data?.error || err.message;
+			setInstalledSwError(msg);
+			toast("error", "Query Failed", msg);
 		} finally {
 			setInstalledSwLoading(false);
 		}
@@ -843,13 +905,16 @@ export default function AdminConsole() {
 	const openUpdateHistoryDialog = async (computer) => {
 		setUpdateHistoryTarget(computer);
 		setUpdateHistoryList([]);
+		setUpdateHistoryError("");
 		setUpdateHistoryLoading(true);
 		setUpdateHistoryDialog(true);
 		try {
 			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/update-history`, getHeaders());
-			setUpdateHistoryList(res.data || []);
+			setUpdateHistoryList(Array.isArray(res.data) ? res.data : []);
 		} catch (err) {
-			toast("error", "History Failed", err.response?.data?.error || err.message);
+			const msg = err.response?.data?.error || err.message;
+			setUpdateHistoryError(msg);
+			toast("error", "History Failed", msg);
 		} finally {
 			setUpdateHistoryLoading(false);
 		}
@@ -927,6 +992,10 @@ export default function AdminConsole() {
 	const totalComputers    = computerAccounts.length;
 	const activeComputers   = computerAccounts.filter(c => c.Status === "Active").length;
 	const disabledComputers = computerAccounts.filter(c => c.Status === "Disabled").length;
+	const userPcComputers   = computerAccounts.filter(c => isUserPcIp(c.IP)).length;
+	const criticalComputers = computerAccounts.filter(c => c.IP && !isUserPcIp(c.IP)).length;
+	const onlineComputers   = computerAccounts.filter(c => c.Online === true).length;
+	const offlineComputers  = computerAccounts.filter(c => c.Online === false).length;
 
 	// ── Computer action handlers ─────────────────────────────────────────
 	const handleDeleteComputer = async () => {
@@ -981,6 +1050,44 @@ export default function AdminConsole() {
 			{rowData.DNSHostName || <span style={{ opacity: 0.4 }}>—</span>}
 		</span>
 	);
+
+	const computerOnlineBody = (rowData) => {
+		if (rowData.Online === undefined) {
+			return <span className="pc-online pc-online--loading" title="Click Refresh Status to check">{statusLoading ? "Checking…" : "Not checked"}</span>;
+		}
+		if (rowData.Monitored === false) {
+			return <span className="pc-online pc-online--na" title="Critical PC / server — not polled">Not monitored</span>;
+		}
+		if (rowData.Online === null) {
+			return <span className="pc-online pc-online--unknown" title={rowData.StatusError || ""}>Unknown</span>;
+		}
+		return rowData.Online
+			? <span className="pc-online pc-online--on"><span className="pc-online__dot" />Online</span>
+			: <span className="pc-online pc-online--off"><span className="pc-online__dot" />Offline</span>;
+	};
+
+	const loggedOnUserBody = (rowData) => {
+		if (!rowData.Online) return <span style={{ color: "#94a3b8" }}>—</span>;
+		if (!rowData.LoggedOnUser) {
+			return rowData.StatusError
+				? <span style={{ fontSize: "0.78rem", color: "#b45309" }} title={rowData.StatusError}>{rowData.StatusError}</span>
+				: <span style={{ fontSize: "0.8rem", color: "#94a3b8", fontStyle: "italic" }}>No one signed in</span>;
+		}
+		return (
+			<span className="pc-user-list">
+				{rowData.LoggedOnUser.split(", ").map(id => {
+					const u = userAccounts.find(x => (x.Emp_id || "").toLowerCase() === id.toLowerCase());
+					return (
+						<span key={id} className="pc-user" title={u ? `${u.Name} (${id})` : id}>
+							<i className="pi pi-user" />
+							<span className="pc-user__name">{u?.Name || id}</span>
+							{u && <code className="pc-user__id">{id}</code>}
+						</span>
+					);
+				})}
+			</span>
+		);
+	};
 
 	const computerIpBody = (rowData) => {
 		const ip = rowData.IP;
@@ -1242,6 +1349,10 @@ export default function AdminConsole() {
 					{ key: "all",      label: "All",      count: totalComputers },
 					{ key: "active",   label: "Active",   count: activeComputers },
 					{ key: "disabled", label: "Disabled", count: disabledComputers },
+					{ key: "userpcs",  label: "User PCs", count: userPcComputers },
+					{ key: "online",   label: "Online",   count: onlineComputers },
+					{ key: "offline",  label: "Offline",  count: offlineComputers },
+					{ key: "critical", label: "Critical / Servers", count: criticalComputers },
 				]).map(f => (
 					<button key={f.key} type="button"
 						className={`admin-qf-pill admin-qf--${f.key} ${quickFilter === f.key ? "admin-qf-pill--active" : ""}`}
@@ -1274,6 +1385,10 @@ export default function AdminConsole() {
 		locked:   { icon: "pi-lock",         text: "No locked accounts — all clear!",                 good: true },
 		expiring: { icon: "pi-clock",        text: "No passwords expiring within 7 days — all clear!", good: true },
 		expired:  { icon: "pi-times-circle", text: "No expired passwords — all clear!",               good: true },
+		userpcs:  { icon: "pi-user",         text: ipsResolvedAt ? "No computers with an IP in 10.3.101.51 – 10.3.101.254." : "Resolving IP addresses…" },
+		critical: { icon: "pi-server",       text: ipsResolvedAt ? "No critical PCs / servers found." : "Resolving IP addresses…" },
+		online:   { icon: "pi-wifi",         text: statusCheckedAt ? "No user PCs are online right now." : "Checking which PCs are online…" },
+		offline:  { icon: "pi-power-off",    text: statusCheckedAt ? "All monitored user PCs are online." : "Checking which PCs are online…", good: !!statusCheckedAt },
 	};
 	const em = emptyMessages[quickFilter] || emptyMessages.all;
 	const emptyMessage = (
@@ -1364,6 +1479,7 @@ export default function AdminConsole() {
 							{ key: "all",      label: "Total Computers", count: totalComputers,    tone: "total",    icon: "pi-desktop" },
 							{ key: "active",   label: "Active",          count: activeComputers,   tone: "active",   icon: "pi-check-circle" },
 							{ key: "disabled", label: "Disabled",        count: disabledComputers, tone: "disabled", icon: "pi-ban" },
+							{ key: "userpcs",  label: "User PCs",        count: userPcComputers,   tone: "active",   icon: "pi-user" },
 						];
 						const base = stats[0].count || 0;
 						return stats.map((stat, idx) => {
@@ -1432,6 +1548,10 @@ export default function AdminConsole() {
 										locked:   "Locked-out accounts",
 										expiring: "Expiring within 7 days",
 										expired:  "Password expired",
+										userpcs:  "User PCs (10.3.101.51 – .254)",
+										critical: "Critical PCs / servers",
+										online:   "Online user PCs",
+										offline:  "Offline user PCs",
 									}[quickFilter]}
 									<button type="button" className="admin-filter-crumb__clear" onClick={() => setQuickFilter("all")} title="Clear filter">
 										<i className="pi pi-times" />
@@ -1458,6 +1578,16 @@ export default function AdminConsole() {
 						</span>
 						<button className="software-refresh-btn" onClick={fetchComputerIps} disabled={ipsLoading} title="Re-resolve DNS for every computer account">
 							<i className={`pi ${ipsLoading ? "pi-spin pi-spinner" : "pi-refresh"}`} /> {ipsLoading ? "Refreshing…" : "Refresh IPs"}
+						</button>
+						<span className="admin-ip-refresh-bar__text" style={{ marginLeft: 12 }}>
+							{statusLoading
+								? "Checking online status…"
+								: statusCheckedAt
+									? `Online status as of ${statusCheckedAt.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`
+									: "Online status never checked — click Refresh Status"}
+						</span>
+						<button className="software-refresh-btn" onClick={() => fetchComputerStatus(true)} disabled={statusLoading} title="Re-check online state and signed-in users (user PCs only)">
+							<i className={`pi ${statusLoading ? "pi-spin pi-spinner" : "pi-wifi"}`} /> {statusLoading ? "Checking…" : "Refresh Status"}
 						</button>
 					</div>
 				)}
@@ -1636,11 +1766,11 @@ export default function AdminConsole() {
 						<Column selectionMode="multiple" style={{ width: "3rem" }} />
 						<Column header="#"              body={rowNumBody}         style={{ width: "3.5rem", textAlign: "center" }} />
 						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "16%" }} />
-						<Column field="Emp_id"          header="Account Name"     body={empidBody}        sortable style={{ width: "10%" }} />
-						<Column field="Department"      header="OU / Department"  body={deptBody}         sortable style={{ width: "14%" }} />
 						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "16%" }} />
 						<Column field="IP"              header="IP Address"       body={computerIpBody}    sortable style={{ width: "12%" }} />
 						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "14%" }} />
+						<Column field="Online"          header="Online"           body={computerOnlineBody} sortable align="center" style={{ width: "8%" }} />
+						<Column field="LoggedOnUser"    header="Signed-in User"   body={loggedOnUserBody} sortable style={{ width: "14%" }} />
 						<Column field="Status"          header="Status"          body={statusBody}       sortable align="center" style={{ width: "8%" }} />
 						<Column header="Actions"        body={computerActionBody} align="center"          style={{ width: "130px", minWidth: "130px" }} />
 					</DataTable>
@@ -2571,7 +2701,13 @@ export default function AdminConsole() {
 						<p style={{ color: "#94a3b8", fontSize: "0.82rem" }}>This may take a few minutes depending on the PC</p>
 					</div>
 				)}
-				{!scanLoading && scanResults.length === 0 && (
+				{!scanLoading && scanError && (
+					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
+						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{scanError}</div>
+					</div>
+				)}
+				{!scanLoading && !scanError && scanResults.length === 0 && (
 					<div style={{ textAlign: "center", padding: "40px 0" }}>
 						<i className="pi pi-check-circle" style={{ fontSize: "2.5rem", color: "#16a34a" }} />
 						<p style={{ color: "#1e293b", marginTop: 16, fontWeight: 700 }}>System is up to date!</p>
@@ -2638,7 +2774,13 @@ export default function AdminConsole() {
 						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Querying installed software...</p>
 					</div>
 				)}
-				{!installedSwLoading && (
+				{!installedSwLoading && installedSwError && (
+					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
+						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{installedSwError}</div>
+					</div>
+				)}
+				{!installedSwLoading && !installedSwError && (
 					<DataTable
 						value={installedSwList}
 						paginator rows={12}
@@ -2681,7 +2823,13 @@ export default function AdminConsole() {
 						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Loading update history...</p>
 					</div>
 				)}
-				{!updateHistoryLoading && (
+				{!updateHistoryLoading && updateHistoryError && (
+					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
+						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{updateHistoryError}</div>
+					</div>
+				)}
+				{!updateHistoryLoading && !updateHistoryError && (
 					<DataTable
 						value={updateHistoryList}
 						paginator rows={12}

@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "sso_be/ldapcode.py": {
-    "mtime": 1789385187.4735613,
-    "seen": 1796274120.7803595,
-    "ast_hash": "cea306096dc7e6a47ed4782d04471aa3",
+    "mtime": 1796725073.294525,
+    "seen": 1796725117.7484791,
+    "ast_hash": "37e02a4a9f57252572195c0066045862",
     "semantic_hash": ""
   },
   "sso_be/leave_management.py": {
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "sso_be/workspace_data/site_visit_count.json": {
-    "mtime": 1796708560.2747085,
-    "seen": 1796709744.849291,
-    "ast_hash": "70dae5a03c14e622b8dde0ffb3d84ad0",
+    "mtime": 1796723230.5951178,
+    "seen": 1796724281.0710468,
+    "ast_hash": "844917b431551edd87d775514085f43d",
     "semantic_hash": ""
   },
   "sso_be/workspace_data/sso_custom_apps.json": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "sso_fe/src/AdminConsole.js": {
-    "mtime": 1796709246.0209367,
-    "seen": 1796709744.849291,
-    "ast_hash": "ec26d6bafafa74b26f53431551647f44",
+    "mtime": 1796725083.6713848,
+    "seen": 1796725117.7484791,
+    "ast_hash": "f3afac0c7ea804de084623af18608aa4",
     "semantic_hash": ""
   },
   "sso_fe/src/App.js": {
@@ -771,6 +771,12 @@
     "mtime": 1796639979.3919046,
     "seen": 1796709744.849291,
     "ast_hash": "044f198209cd6f30e620753f2c85b1f8",
+    "semantic_hash": ""
+  },
+  "sso_be/workspace_data/computer_status.json": {
+    "mtime": 1796725107.580181,
+    "seen": 1796725117.7484791,
+    "ast_hash": "fc0fe9aac45704a93f7ba28b3e94e1cd",
     "semantic_hash": ""
   },
   "sso_fe/package-lock.json": {
