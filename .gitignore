@@ -1,11 +1,60 @@
+# ---------- Dependencies ----------
 node_modules/
-posoco_circulars/
-posoco_useful_info/
-hr_portal_downloads/
+
+# ---------- Python ----------
 __pycache__/
 *.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
 
-# Local secrets
+# ---------- Build output (frontend runs via `npm start`) ----------
+sso_fe/build/
+
+# ---------- Local secrets ----------
 .env
 *.env
 !.env.example
+
+# ---------- Runtime data written by the backend ----------
+# Site visit counter, computer status probes, live databases
+sso_be/workspace_data/site_visit_count.json
+sso_be/workspace_data/computer_status.json
+sso_be/workspace_data/*.db
+sso_be/workspace_data/*.db-journal
+sso_be/workspace_data/*.db-wal
+sso_be/workspace_data/*.db-shm
+
+# Scraped / generated HR portal data (regenerate with the root scraper scripts)
+posoco_circulars/
+posoco_useful_info/
+hr_portal_downloads/
+hr_portal_main.html
+Export.xls
+sso_be/workspace_data/circulars_index.json
+sso_be/workspace_data/useful_info_index.json
+sso_be/workspace_data/official_hr_portal_parsed.json
+sso_be/workspace_data/latest_provisions_db.json
+sso_be/workspace_data/executive_level_provisions.json
+sso_be/workspace_data/extracted_provisions_summary.json
+
+# ---------- graphify caches & state (graph.json / GRAPH_REPORT.md stay tracked) ----------
+graphify-out/cache/
+graphify-out/.graphify_build_state.json
+graphify-out/.graphify_labels.pending.json
+
+# ---------- Scratch / one-off scripts ----------
+sso_be/temp.py
+sso_be/test2.py
+sso_be/test_adsi.py
+
+# ---------- Logs & editor / OS clutter ----------
+*.log
+logs/
+.claude/settings.local.json
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
