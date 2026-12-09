@@ -317,9 +317,68 @@ export default function AdminConsole() {
 		}
 	});
 
-	// Filtered computer list based on dept dropdown only
+	// ── Computer search ─────────────────────────────────────────────────
+	// Searches the text actually rendered in every visible column (plus the raw
+	// values behind it). Supports plain substrings (case-insensitive), regular
+	// expressions (bare, e.g. ^10\.3\.101\.(5|6)\d$, or /pattern/flags), and
+	// multiple whitespace-separated terms (every term must match some column).
+	const userNameById = new Map(userAccounts.map(u => [(u.Emp_id || "").toLowerCase(), u.Name]));
+
+	const computerSearchFields = (c) => {
+		const name = c.Name || "";
+		let online;
+		if (c.Online === undefined)       online = statusLoading ? "Checking… Not checked" : "Not checked";
+		else if (c.Monitored === false)   online = "Not monitored";
+		else if (c.Online === null)       online = "Unknown";
+		else                              online = c.Online ? "Online" : "Offline";
+
+		let signedIn = [];
+		if (!c.Online)                    signedIn = ["—"];
+		else if (!c.LoggedOnUser)         signedIn = [c.StatusError || "No one signed in"];
+		else signedIn = c.LoggedOnUser.split(", ").flatMap(id => {
+			const nm = userNameById.get(id.toLowerCase());
+			return nm ? [id, nm, `${nm} (${id})`] : [id];
+		});
+
+		return [
+			name, name.replace(/\$$/, ""), c.Emp_id,                // Computer Name
+			c.DNSHostName || "—",                                    // DNS Hostname
+			c.IP || (c.IP === null ? "Unresolved" : "—"),            // IP Address
+			c.OS || "—", c.OSVersion, [c.OS, c.OSVersion].filter(Boolean).join(" "), // Operating System
+			online,                                                  // Online
+			...signedIn,                                             // Signed-in User
+			c.Status, c.Locked ? "Locked" : "",                      // Status
+		].filter(v => v !== undefined && v !== null && v !== "").map(String);
+	};
+
+	const buildMatcher = (term) => {
+		const lower = term.toLowerCase();
+		let re = null;
+		const slash = term.match(/^\/(.+)\/([a-z]*)$/i);
+		try {
+			re = slash ? new RegExp(slash[1], slash[2].includes("i") ? slash[2] : slash[2] + "i")
+			           : new RegExp(term, "i");
+		} catch { re = null; }
+		return (s) => s.toLowerCase().includes(lower) || (re ? re.test(s) : false);
+	};
+
+	const computerQuery = globalFilterValue.trim();
+	const computerMatches = (() => {
+		if (!computerQuery) return () => true;
+		const whole = buildMatcher(computerQuery);
+		const terms = computerQuery.split(/\s+/).filter(Boolean);
+		const termMatchers = terms.length > 1 ? terms.map(buildMatcher) : null;
+		return (c) => {
+			const fields = computerSearchFields(c);
+			if (fields.some(whole)) return true;
+			return !!termMatchers && termMatchers.every(m => fields.some(m));
+		};
+	})();
+
+	// Filtered computer list based on dept dropdown, quick-filter pill and search
 	const filteredComputers = computerAccounts.filter(c => {
 		if (deptFilter && c.Department !== deptFilter) return false;
+		if (!computerMatches(c)) return false;
 		switch (quickFilter) {
 			case "active":   return c.Status === "Active";
 			case "disabled": return c.Status === "Disabled";
@@ -1550,7 +1609,7 @@ export default function AdminConsole() {
 					<Dropdown value={deptFilter} options={deptFilterOptions} onChange={e => setDeptFilter(e.value)} placeholder="All Departments" className="admin-dept-filter" />
 					<span className="admin-search">
 						<i className="pi pi-search admin-search__icon" aria-hidden="true" />
-						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder="Search name, ID, dept…" className="admin-search-input" aria-label="Search accounts" />
+						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder={activeTab === "computers" ? "Search any column — text or regex…" : "Search name, ID, dept…"} className="admin-search-input" aria-label="Search accounts" />
 						{globalFilterValue && (
 							<button type="button" className="admin-search__clear"
 								onClick={() => { setGlobalFilterValue(""); setFilters(f => ({ ...f, global: { value: null, matchMode: FilterMatchMode.CONTAINS } })); }}
@@ -1967,8 +2026,6 @@ export default function AdminConsole() {
 					<DataTable
 						value={filteredComputers}
 						loading={loading}
-						filters={filters}
-						globalFilterFields={["Name", "Emp_id", "Department", "DNSHostName", "IP", "OS", "Status"]}
 						header={tableHeader}
 						emptyMessage={
 							<div className="admin-empty admin-empty--good">
