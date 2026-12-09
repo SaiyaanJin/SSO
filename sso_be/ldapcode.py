@@ -4599,47 +4599,219 @@ def admin_computers_bulk_install():
 @app.route("/admin/computers/<computer_id>/installed-software", methods=["GET"])
 @_require_it_admin
 def admin_computer_installed_software(computer_id):
-    """List installed programs on a remote computer via registry query."""
+    """List installed programs on a remote computer, with install date,
+    scope / privileges, account, services and autostart entries.
+
+    Sources: machine-wide uninstall keys (64- and 32-bit), the uninstall keys
+    of every user hive currently loaded (signed-in users), Store apps for all
+    users, and the Windows Installer event log for who installed MSI products.
+    Read-only: nothing on the PC is changed.
+    """
     hostname = _resolve_dns_for_computer(computer_id)
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
-    ps_script = r"""
-$regPaths = @(
-    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-)
-$apps = foreach ($path in $regPaths) {
-    Get-ItemProperty $path -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -and $_.DisplayName -ne '' } |
-        Select-Object DisplayName, DisplayVersion, Publisher, InstallDate, EstimatedSize
-}
-$apps | Sort-Object DisplayName -Unique |
-    Select-Object -First 200 |
-    ConvertTo-Json -Depth 2 -Compress
-"""
-    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=60)
+    success, stdout, stderr = _execute_remote(hostname, _INSTALLED_SOFTWARE_SCRIPT, timeout=180)
     if not success:
         return json_error(f"Failed to query installed software: {stderr}", 500)
 
     try:
-        data = _json.loads(stdout) if stdout.strip().startswith("[") or stdout.strip().startswith("{") else []
-        # Normalise: single object → list
-        if isinstance(data, dict):
-            data = [data]
-        # Clean up each entry
-        cleaned = []
-        for item in data:
-            cleaned.append({
-                "name": item.get("DisplayName", ""),
-                "version": item.get("DisplayVersion", ""),
-                "publisher": item.get("Publisher", ""),
-                "installDate": item.get("InstallDate", ""),
-                "sizeMB": round((item.get("EstimatedSize") or 0) / 1024, 1),
-            })
-        return jsonify(cleaned)
+        text = (stdout or "").strip()
+        data = _json.loads(text) if text[:1] in ("[", "{") else []
     except _json.JSONDecodeError:
-        return jsonify([])
+        return json_error("Could not parse the installed software list returned by the PC.", 500)
+    if isinstance(data, dict):
+        data = [data]
+
+    def _as_list(value):
+        if not value:
+            return []
+        return value if isinstance(value, list) else [value]
+
+    cleaned = []
+    for item in data:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        # PowerShell serialises an empty $(if ...) as {}: make those null
+        item = {k: (None if v == {} else v) for k, v in item.items()}
+        item["services"] = _as_list(item.get("services"))
+        item["autoruns"] = _as_list(item.get("autoruns"))
+        cleaned.append(item)
+    return jsonify(cleaned)
+
+
+_INSTALLED_SOFTWARE_SCRIPT = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$sidCache = @{}
+function Get-AccountName([string]$sid) {
+    if (-not $sid) { return $null }
+    if (-not $sidCache.ContainsKey($sid)) {
+        try { $sidCache[$sid] = (New-Object System.Security.Principal.SecurityIdentifier($sid)).Translate([System.Security.Principal.NTAccount]).Value }
+        catch { $sidCache[$sid] = $sid }
+    }
+    $sidCache[$sid]
+}
+function Format-Date($d) {
+    if (-not $d) { return $null }
+    if ($d.TimeOfDay.Ticks -eq 0) { $d.ToString('yyyy-MM-dd') } else { $d.ToString('yyyy-MM-dd HH:mm') }
+}
+function Test-Inside([string]$text, [string]$loc) {
+    $text -and $loc -and $text.IndexOf($loc, [StringComparison]::OrdinalIgnoreCase) -ge 0
+}
+
+# Who installed each MSI product, and when (newest event wins)
+$msiEvents = @{}
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'MsiInstaller'; Id = 1033, 11707 } -MaxEvents 4000 |
+    ForEach-Object {
+        $ev = $_
+        $n = $null
+        if ($ev.Id -eq 1033) {
+            if ($ev.Properties.Count -gt 3 -and [string]$ev.Properties[3].Value -ne '0') { return }
+            $n = [string]$ev.Properties[0].Value
+        } elseif ([string]$ev.Properties[0].Value -match '^Product: (.+?) -- ') { $n = $Matches[1] }
+        if ($n -and -not $msiEvents.ContainsKey($n)) {
+            $msiEvents[$n] = @{ by = Get-AccountName ([string]$ev.UserId); at = $ev.TimeCreated }
+        }
+    }
+
+$services = @(Get-CimInstance Win32_Service | Select-Object Name, DisplayName, StartName, State, StartMode, PathName)
+
+$is64 = [Environment]::Is64BitOperatingSystem
+$sources = @(
+    @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';             Scope = 'Machine'; Sid = $null; Arch = $(if ($is64) { '64-bit' } else { '32-bit' }) }
+    @{ Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'Machine'; Sid = $null; Arch = '32-bit' }
+)
+$runKeys = @(
+    @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run';             Account = 'All users' }
+    @{ Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'; Account = 'All users' }
+)
+# Loaded user hives only (signed-in users); offline profiles are never loaded
+foreach ($hive in Get-ChildItem Registry::HKEY_USERS) {
+    if ($hive.PSChildName -notmatch '^S-1-5-21-[\d-]+$') { continue }
+    $sid = $hive.PSChildName
+    $sources += @{ Path = "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Uninstall";             Scope = 'User'; Sid = $sid; Arch = '' }
+    $sources += @{ Path = "Registry::HKEY_USERS\$sid\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"; Scope = 'User'; Sid = $sid; Arch = '32-bit' }
+    $runKeys += @{ Path = "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Run"; Account = (Get-AccountName $sid) }
+}
+$autoruns = foreach ($rk in $runKeys) {
+    $props = Get-ItemProperty $rk.Path
+    if (-not $props) { continue }
+    foreach ($prop in $props.PSObject.Properties) {
+        if ($prop.Name -like 'PS*') { continue }
+        [pscustomobject]@{ name = $prop.Name; command = [string]$prop.Value; account = $rk.Account }
+    }
+}
+
+$results = New-Object System.Collections.Generic.List[object]
+$seen = @{}
+foreach ($src in $sources) {
+    foreach ($k in Get-ChildItem $src.Path) {
+        $p = Get-ItemProperty $k.PSPath
+        if (-not $p.DisplayName) { continue }
+        $name = [string]$p.DisplayName
+        $account = if ($src.Scope -eq 'User') { Get-AccountName $src.Sid } else { 'All users' }
+        $key = "$name|$($p.DisplayVersion)|$($src.Arch)|$account"
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+
+        $loc = ([string]$p.InstallLocation).Trim().Trim('"').TrimEnd('\')
+        # A drive root or shared folder would match every service, so ignore it
+        $locUsable = $loc.Length -gt 3 -and $loc -notmatch '^[A-Za-z]:\\(Program Files( \(x86\))?|ProgramData|Windows|Users)$'
+
+        $ev = $msiEvents[$name]
+        $date = $null; $dateSource = $null
+        if ([string]$p.InstallDate -match '^\d{8}$') {
+            try { $date = [datetime]::ParseExact([string]$p.InstallDate, 'yyyyMMdd', $null); $dateSource = 'Registry' } catch {}
+        }
+        if ($ev -and (-not $date -or $ev.at.Date -eq $date)) { $date = $ev.at; $dateSource = 'Installer log' }
+        if (-not $date -and $locUsable -and (Test-Path -LiteralPath $loc)) {
+            $date = (Get-Item -LiteralPath $loc).CreationTime; $dateSource = 'Folder created'
+        }
+
+        $svc = @()
+        $auto = @()
+        if ($locUsable) {
+            $svc = @($services | Where-Object { Test-Inside $_.PathName $loc } | ForEach-Object {
+                [ordered]@{ name = $_.Name; displayName = $_.DisplayName; runAs = $_.StartName; state = [string]$_.State; startMode = [string]$_.StartMode }
+            })
+            $auto = @($autoruns | Where-Object { Test-Inside $_.command $loc })
+        }
+
+        $type = if ($p.ParentKeyName -or $p.ReleaseType -match 'Update|Hotfix') { 'Update' }
+                elseif ($p.WindowsInstaller -eq 1) { 'MSI' } else { 'EXE' }
+
+        $results.Add([ordered]@{
+            name            = $name
+            version         = [string]$p.DisplayVersion
+            publisher       = [string]$p.Publisher
+            installDate     = Format-Date $date
+            dateSource      = $dateSource
+            scope           = $src.Scope
+            privilege       = $(if ($src.Scope -eq 'Machine') { 'Administrator' } else { 'Standard user' })
+            account         = $account
+            installedBy     = $(if ($src.Scope -eq 'User') { $account } elseif ($ev) { $ev.by })
+            arch            = $src.Arch
+            type            = $type
+            sizeMB          = $(if ($p.EstimatedSize) { [math]::Round([double]$p.EstimatedSize / 1024, 1) })
+            installLocation = $loc
+            installSource   = ([string]$p.InstallSource).TrimEnd('\')
+            uninstallString = [string]$p.UninstallString
+            quietUninstall  = [string]$p.QuietUninstallString
+            productCode     = $(if ($k.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$') { $k.PSChildName })
+            registryKey     = $k.Name
+            helpLink        = [string]$(if ($p.HelpLink) { $p.HelpLink } else { $p.URLInfoAbout })
+            comments        = [string]$p.Comments
+            systemComponent = ($p.SystemComponent -eq 1)
+            canModify       = -not ($p.NoModify -eq 1)
+            canRemove       = -not ($p.NoRemove -eq 1)
+            services        = $svc
+            autoruns        = $auto
+        })
+    }
+}
+
+# Store / MSIX apps for every user profile
+try {
+    Get-AppxPackage -AllUsers -ErrorAction Stop |
+        Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage -and [string]$_.SignatureKind -ne 'System' } |
+        ForEach-Object {
+            $pkg = $_
+            $users = @($pkg.PackageUserInformation | Where-Object { [string]$_.InstallState -eq 'Installed' } |
+                ForEach-Object { if ($_.UserSecurityId.Username) { $_.UserSecurityId.Username } else { Get-AccountName $_.UserSecurityId.Sid } })
+            $created = $null
+            if ($pkg.InstallLocation -and (Test-Path -LiteralPath $pkg.InstallLocation)) { $created = (Get-Item -LiteralPath $pkg.InstallLocation).CreationTime }
+            $results.Add([ordered]@{
+                name            = $pkg.Name
+                version         = [string]$pkg.Version
+                publisher       = $(if ($pkg.Publisher -match 'CN=([^,]+)') { $Matches[1] } else { [string]$pkg.Publisher })
+                installDate     = Format-Date $created
+                dateSource      = $(if ($created) { 'Folder created' })
+                scope           = 'Store'
+                privilege       = 'Standard user'
+                account         = $(if ($users.Count) { $users -join ', ' } else { 'Provisioned (no user)' })
+                installedBy     = $null
+                arch            = [string]$pkg.Architecture
+                type            = "Store app ($($pkg.SignatureKind))"
+                sizeMB          = $null
+                installLocation = $pkg.InstallLocation
+                installSource   = $null
+                uninstallString = $null
+                quietUninstall  = $null
+                productCode     = $pkg.PackageFullName
+                registryKey     = $null
+                helpLink        = $null
+                comments        = $null
+                systemComponent = $false
+                canModify       = $true
+                canRemove       = -not $pkg.NonRemovable
+                services        = @()
+                autoruns        = @()
+            })
+        }
+} catch {}
+
+@($results | Sort-Object { $_.name }) | ConvertTo-Json -Depth 5 -Compress
+"""
 
 
 # ── Windows Update Scan & Install ─────────────────────────────────────────

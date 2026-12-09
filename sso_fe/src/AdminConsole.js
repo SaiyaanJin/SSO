@@ -169,6 +169,11 @@ export default function AdminConsole() {
 	const [installedSwList,       setInstalledSwList]       = useState([]);
 	const [installedSwLoading,    setInstalledSwLoading]    = useState(false);
 	const [installedSwError,      setInstalledSwError]      = useState("");
+	const [installedSwSearch,     setInstalledSwSearch]     = useState("");
+	const [installedSwScope,      setInstalledSwScope]      = useState("All");
+	const [installedSwShowSystem, setInstalledSwShowSystem] = useState(false);
+	const [installedSwExpanded,   setInstalledSwExpanded]   = useState(null);
+	const [installedSwExporting,  setInstalledSwExporting]  = useState("");
 
 	// Update History Dialog
 	const [updateHistoryDialog,   setUpdateHistoryDialog]   = useState(false);
@@ -887,11 +892,20 @@ export default function AdminConsole() {
 		setInstalledSwTarget(computer);
 		setInstalledSwList([]);
 		setInstalledSwError("");
+		setInstalledSwSearch("");
+		setInstalledSwScope("All");
+		setInstalledSwShowSystem(false);
+		setInstalledSwExpanded(null);
 		setInstalledSwLoading(true);
 		setInstalledSwDialog(true);
 		try {
 			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/installed-software`, getHeaders());
-			setInstalledSwList(Array.isArray(res.data) ? res.data : []);
+			setInstalledSwList(Array.isArray(res.data) ? res.data.map((s, i) => ({
+				...s,
+				_key: i,
+				services: Array.isArray(s.services) ? s.services : [],
+				autoruns: Array.isArray(s.autoruns) ? s.autoruns : [],
+			})) : []);
 		} catch (err) {
 			const msg = err.response?.data?.error || err.message;
 			setInstalledSwError(msg);
@@ -899,6 +913,217 @@ export default function AdminConsole() {
 		} finally {
 			setInstalledSwLoading(false);
 		}
+	};
+
+	const SW_SCOPE_LABEL = { Machine: "Machine-wide (all users)", User: "Per-user", Store: "Store app" };
+
+	// Rows after the dialog's filters: shared by the table and the exports
+	const getInstalledSwView = () => {
+		const visibleBase = installedSwList.filter((s) => installedSwShowSystem || !s.systemComponent);
+		const q = installedSwSearch.trim().toLowerCase();
+		const rows = visibleBase.filter((s) =>
+			(installedSwScope === "All" || s.scope === installedSwScope) &&
+			(!q || [s.name, s.publisher, s.version, s.account, s.installedBy, s.installLocation, s.productCode]
+				.some((v) => (v || "").toLowerCase().includes(q)))
+		);
+		return { visibleBase, rows };
+	};
+
+	const SW_EXPORT_COLUMNS = [
+		{ header: "S.No.",        value: (s, i) => i + 1,                              pdf: true,  width: 5 },
+		{ header: "Program",      value: (s) => s.name,                                pdf: true,  width: 22 },
+		{ header: "Version",      value: (s) => s.version,                             pdf: true,  width: 9 },
+		{ header: "Publisher",    value: (s) => s.publisher,                           pdf: true,  width: 13 },
+		{ header: "Installed on", value: (s) => s.installDate,                         pdf: true,  width: 9 },
+		{ header: "Date source",  value: (s) => s.dateSource,                          pdf: false, width: 12 },
+		{ header: "Privileges",   value: (s) => s.privilege,                           pdf: true,  width: 8 },
+		{ header: "Scope",        value: (s) => SW_SCOPE_LABEL[s.scope] || s.scope,    pdf: false, width: 18 },
+		{ header: "Account",      value: (s) => s.account,                             pdf: true,  width: 12 },
+		{ header: "Installed by", value: (s) => s.installedBy,                         pdf: true,  width: 10 },
+		{ header: "Type",         value: (s) => s.type,                                pdf: true,  width: 7 },
+		{ header: "Arch",         value: (s) => s.arch,                                pdf: true,  width: 5 },
+		{ header: "Size (MB)",    value: (s) => s.sizeMB,                              pdf: false, width: 9 },
+		{ header: "Install location",       value: (s) => s.installLocation,  pdf: false, width: 40 },
+		{ header: "Install source",         value: (s) => s.installSource,    pdf: false, width: 30 },
+		{ header: "Uninstall command",      value: (s) => s.uninstallString,  pdf: false, width: 45 },
+		{ header: "Silent uninstall",       value: (s) => s.quietUninstall,   pdf: false, width: 45 },
+		{ header: "Product code / package", value: (s) => s.productCode,      pdf: false, width: 40 },
+		{ header: "Registry key",           value: (s) => s.registryKey,      pdf: false, width: 50 },
+		{ header: "Windows services", value: (s) => s.services.map((v) => `${v.displayName || v.name} [runs as ${v.runAs || "?"}, ${v.state}, ${v.startMode}]`).join("; "), pdf: false, width: 45 },
+		{ header: "Autostart entries", value: (s) => s.autoruns.map((a) => `${a.name} (${a.account}): ${a.command}`).join("; "), pdf: false, width: 45 },
+		{ header: "System component", value: (s) => (s.systemComponent ? "Yes" : "No"), pdf: false, width: 10 },
+		{ header: "Removable",        value: (s) => (s.canRemove ? "Yes" : "No"),       pdf: false, width: 10 },
+	];
+
+	const exportInstalledSoftware = async (format) => {
+		const { rows } = getInstalledSwView();
+		if (!rows.length) return;
+		const pc = (installedSwTarget?.Name || "PC").replace(/\$$/, "");
+		const generated = new Date().toLocaleString("en-IN");
+		const today = new Date().toISOString().slice(0, 10);
+		const fileBase = `Installed_Software_${pc}_${today}`;
+		const scopeText = installedSwScope === "All" ? "All programs" : SW_SCOPE_LABEL[installedSwScope];
+		const filterText = [scopeText, installedSwSearch.trim() && `search "${installedSwSearch.trim()}"`, !installedSwShowSystem && "system components hidden"]
+			.filter(Boolean).join(", ");
+		const title = `Installed Software — ${pc}${installedSwTarget?.IP ? ` (${installedSwTarget.IP})` : ""}`;
+		const subtitle = `${rows.length} programs  |  ${filterText}  |  Generated ${generated}`;
+		const cell = (v) => (v === null || v === undefined ? "" : String(v));
+		const cols = format === "excel" ? SW_EXPORT_COLUMNS : SW_EXPORT_COLUMNS.filter((c) => c.pdf);
+		const body = rows.map((s, i) => cols.map((c) => cell(c.value(s, i))));
+
+		setInstalledSwExporting(format);
+		try {
+			if (format === "excel") {
+				const XLSX = await import("xlsx");
+				const ws = XLSX.utils.aoa_to_sheet([[title], [subtitle], [], cols.map((c) => c.header), ...body]);
+				ws["!cols"] = cols.map((c) => ({ wch: c.width }));
+				ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + body.length, c: cols.length - 1 } }) };
+				const wb = XLSX.utils.book_new();
+				XLSX.utils.book_append_sheet(wb, ws, "Installed Software");
+				XLSX.writeFile(wb, `${fileBase}.xlsx`);
+			} else if (format === "pdf") {
+				const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+				const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+				doc.setFont("helvetica", "bold");
+				doc.setFontSize(14);
+				doc.text(title.replace("—", "-"), 32, 36);
+				doc.setFont("helvetica", "normal");
+				doc.setFontSize(8.5);
+				doc.setTextColor(100, 116, 139);
+				doc.text(subtitle, 32, 52);
+				autoTable(doc, {
+					startY: 64,
+					head: [cols.map((c) => c.header)],
+					body,
+					margin: { left: 32, right: 32, bottom: 32 },
+					styles: { fontSize: 7, cellPadding: 3, overflow: "linebreak", valign: "top" },
+					headStyles: { fillColor: [30, 58, 95], textColor: 255, fontStyle: "bold" },
+					alternateRowStyles: { fillColor: [244, 247, 251] },
+					columnStyles: { 0: { cellWidth: 26, halign: "right" }, 1: { cellWidth: 150 } },
+					didDrawPage: () => {
+						const h = doc.internal.pageSize.getHeight();
+						const w = doc.internal.pageSize.getWidth();
+						doc.setFontSize(7.5);
+						doc.setTextColor(100, 116, 139);
+						doc.text(`Page ${doc.internal.getNumberOfPages()}`, w - 32, h - 16, { align: "right" });
+						doc.text(`${pc} installed software`, 32, h - 16);
+					},
+				});
+				doc.save(`${fileBase}.pdf`);
+			} else if (format === "word") {
+				// require(): docx's ESM build uses syntax CRA's Babel cannot compile (same as Dashboard.js)
+				const docx = require("docx");
+				const { saveAs } = await import("file-saver");
+				const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, PageOrientation, ShadingType } = docx;
+				const totalWidth = 15398; // A4 landscape minus 0.5" margins, in twips
+				const weight = cols.reduce((a, c) => a + c.width, 0);
+				const widths = cols.map((c) => Math.round((c.width / weight) * totalWidth));
+				const makeCell = (text, idx, isHeader) => new TableCell({
+					width: { size: widths[idx], type: WidthType.DXA },
+					shading: isHeader ? { type: ShadingType.CLEAR, color: "auto", fill: "1E3A5F" } : undefined,
+					margins: { top: 40, bottom: 40, left: 60, right: 60 },
+					children: [new Paragraph({ children: [new TextRun({ text, bold: isHeader, color: isHeader ? "FFFFFF" : "1F2937", size: 15, font: "Calibri" })] })],
+				});
+				const table = new Table({
+					width: { size: totalWidth, type: WidthType.DXA },
+					columnWidths: widths,
+					rows: [
+						new TableRow({ tableHeader: true, children: cols.map((c, i) => makeCell(c.header, i, true)) }),
+						...body.map((r) => new TableRow({ cantSplit: true, children: r.map((v, i) => makeCell(v, i, false)) })),
+					],
+				});
+				const doc = new Document({
+					sections: [{
+						properties: {
+							page: {
+								size: { orientation: PageOrientation.LANDSCAPE },
+								margin: { top: 720, bottom: 720, left: 720, right: 720 },
+							},
+						},
+						children: [
+							new Paragraph({ children: [new TextRun({ text: title, bold: true, color: "1E3A5F", size: 32, font: "Calibri" })] }),
+							new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: subtitle, italics: true, color: "64748B", size: 18, font: "Calibri" })] }),
+							table,
+						],
+					}],
+				});
+				saveAs(await Packer.toBlob(doc), `${fileBase}.docx`);
+			}
+		} catch (err) {
+			toast("error", "Export Failed", err.message || String(err));
+		} finally {
+			setInstalledSwExporting("");
+		}
+	};
+
+	const renderInstalledSwDetail = (s) => {
+		const fields = [
+			["Install location", s.installLocation],
+			["Install source", s.installSource],
+			["Uninstall command", s.uninstallString],
+			["Silent uninstall command", s.quietUninstall],
+			["Product code / package", s.productCode],
+			["Registry key", s.registryKey],
+			["Install scope", SW_SCOPE_LABEL[s.scope] || s.scope],
+			["Privileges needed to install", s.privilege],
+			["Available to", s.account],
+			["Installed by", s.installedBy],
+			["Install date", s.installDate ? `${s.installDate}${s.dateSource ? `  (from ${s.dateSource.toLowerCase()})` : ""}` : null],
+			["Installer type", s.type],
+			["Architecture", s.arch],
+			["Modify / repair", s.canModify ? "Allowed" : "Not allowed"],
+			["Uninstall", s.canRemove ? "Allowed" : "Blocked by the installer"],
+			["Hidden system component", s.systemComponent ? "Yes (not shown in Apps & Features)" : null],
+			["Support link", s.helpLink],
+			["Comments", s.comments],
+		].filter(([, v]) => v !== null && v !== undefined && v !== "");
+		return (
+			<div className="sw-detail">
+				<div className="sw-detail-grid">
+					{fields.map(([label, value]) => (
+						<div className="sw-detail-item" key={label}>
+							<span className="sw-detail-label">{label}</span>
+							<span className="sw-detail-value">{value}</span>
+						</div>
+					))}
+				</div>
+				{s.services.length > 0 && (
+					<div className="sw-detail-section">
+						<h4><i className="pi pi-cog" /> Windows services ({s.services.length})</h4>
+						<table className="sw-mini-table">
+							<thead><tr><th>Service</th><th>Runs as</th><th>State</th><th>Start mode</th></tr></thead>
+							<tbody>
+								{s.services.map((sv) => (
+									<tr key={sv.name}>
+										<td>{sv.displayName || sv.name}</td>
+										<td><code>{sv.runAs || "—"}</code></td>
+										<td><span className={`sw-pill ${sv.state === "Running" ? "sw-pill--ok" : "sw-pill--muted"}`}>{sv.state}</span></td>
+										<td>{sv.startMode}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				)}
+				{s.autoruns.length > 0 && (
+					<div className="sw-detail-section">
+						<h4><i className="pi pi-play" /> Starts automatically at sign-in ({s.autoruns.length})</h4>
+						<table className="sw-mini-table">
+							<thead><tr><th>Entry</th><th>For</th><th>Command</th></tr></thead>
+							<tbody>
+								{s.autoruns.map((a) => (
+									<tr key={`${a.account}|${a.name}`}>
+										<td>{a.name}</td>
+										<td>{a.account}</td>
+										<td><code>{a.command}</code></td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				)}
+			</div>
+		);
 	};
 
 	// ── Update History ──────────────────────────────────────────────────
@@ -2757,21 +2982,25 @@ export default function AdminConsole() {
 			{/* ── Installed Software Dialog ────────────────────────── */}
 			<Dialog
 				visible={installedSwDialog}
-				style={{ width: "680px" }}
+				style={{ width: "min(1500px, 96vw)" }}
+				maximizable
 				header={
 					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
 						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(99,102,241,0.22)", fontSize: "1.2rem" }}>
 							<i className="pi pi-list" style={{ color: "#fff" }} />
 						</span>
-						<span style={{ color: "#fff", fontWeight: 900 }}>Installed Software — {installedSwTarget?.Name?.replace(/\$$/, "")}</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>
+							Installed Software — {installedSwTarget?.Name?.replace(/\$$/, "")}
+							{installedSwTarget?.IP && <span style={{ fontWeight: 600, opacity: 0.75, marginLeft: 10, fontSize: "0.85em" }}>{installedSwTarget.IP}</span>}
+						</span>
 					</div>
 				}
-				modal className="admin-dialog" onHide={() => setInstalledSwDialog(false)}
+				modal className="admin-dialog sw-dialog" onHide={() => setInstalledSwDialog(false)}
 			>
 				{installedSwLoading && (
-					<div style={{ textAlign: "center", padding: "40px 0" }}>
+					<div style={{ textAlign: "center", padding: "60px 0" }}>
 						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
-						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Querying installed software...</p>
+						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Collecting programs, store apps, services and installer history…</p>
 					</div>
 				)}
 				{!installedSwLoading && installedSwError && (
@@ -2780,24 +3009,126 @@ export default function AdminConsole() {
 						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{installedSwError}</div>
 					</div>
 				)}
-				{!installedSwLoading && !installedSwError && (
-					<DataTable
-						value={installedSwList}
-						paginator rows={12}
-						stripedRows
-						className="admin-table"
-						style={{ fontSize: "0.82rem" }}
-						scrollable scrollHeight="400px"
-						emptyMessage="No software found or PC is unreachable."
-						globalFilterFields={["name", "publisher"]}
-						sortMode="multiple"
-					>
-						<Column field="name" header="Program Name" sortable style={{ width: "40%" }} />
-						<Column field="version" header="Version" style={{ width: "14%" }} />
-						<Column field="publisher" header="Publisher" sortable style={{ width: "28%" }} />
-						<Column field="sizeMB" header="Size (MB)" sortable style={{ width: "10%" }} />
-					</DataTable>
-				)}
+				{!installedSwLoading && !installedSwError && (() => {
+					const { visibleBase, rows } = getInstalledSwView();
+					const counts = {
+						All: visibleBase.length,
+						Machine: visibleBase.filter((s) => s.scope === "Machine").length,
+						User: visibleBase.filter((s) => s.scope === "User").length,
+						Store: visibleBase.filter((s) => s.scope === "Store").length,
+					};
+					const hiddenCount = installedSwList.filter((s) => s.systemComponent).length;
+					const withServices = visibleBase.filter((s) => s.services.length > 0).length;
+					return (
+						<>
+							<div className="sw-toolbar">
+								<div className="sw-scope-tabs" role="tablist">
+									{[["All", "All"], ["Machine", "Machine-wide"], ["User", "Per-user"], ["Store", "Store apps"]].map(([key, label]) => (
+										<button
+											key={key} type="button" role="tab"
+											aria-selected={installedSwScope === key}
+											className={`sw-scope-tab${installedSwScope === key ? " is-active" : ""}`}
+											onClick={() => setInstalledSwScope(key)}
+										>
+											{label}<span className="sw-count">{counts[key]}</span>
+										</button>
+									))}
+								</div>
+								<InputText
+									className="sw-search"
+									value={installedSwSearch}
+									onChange={(e) => setInstalledSwSearch(e.target.value)}
+									placeholder="Search name, publisher, account, path, product code…"
+								/>
+								<label className="sw-check">
+									<input type="checkbox" checked={installedSwShowSystem} onChange={(e) => setInstalledSwShowSystem(e.target.checked)} />
+									Show hidden system components ({hiddenCount})
+								</label>
+<div className="sw-export">
+									<span className="sw-export-label">Export</span>
+									{[["excel", "Excel", "pi-file-excel"], ["pdf", "PDF", "pi-file-pdf"], ["word", "Word", "pi-file-word"]].map(([fmt, label, icon]) => (
+										<Button
+											key={fmt}
+											label={label}
+											icon={`pi ${installedSwExporting === fmt ? "pi-spin pi-spinner" : icon}`}
+											className={`p-button-outlined p-button-sm sw-export-btn sw-export-btn--${fmt}`}
+											disabled={!rows.length || !!installedSwExporting}
+											onClick={() => exportInstalledSoftware(fmt)}
+											tooltip={`Download the ${rows.length} rows shown as ${label}`}
+											tooltipOptions={{ position: "top" }}
+										/>
+									))}
+								</div>
+							</div>
+							<div className="sw-summary">
+								<span><strong>{rows.length}</strong> shown</span>
+								<span><strong>{withServices}</strong> with Windows services</span>
+								<span><strong>{visibleBase.filter((s) => s.privilege === "Administrator").length}</strong> needed admin rights</span>
+								<span className="sw-summary-hint"><i className="pi pi-info-circle" /> Click a row's arrow for paths, uninstall command, services and autostart entries</span>
+							</div>
+							<DataTable
+								value={rows}
+								dataKey="_key"
+								expandedRows={installedSwExpanded}
+								onRowToggle={(e) => setInstalledSwExpanded(e.data)}
+								rowExpansionTemplate={renderInstalledSwDetail}
+								paginator rows={25} rowsPerPageOptions={[25, 50, 100, 250]}
+								stripedRows
+								className="admin-table sw-table"
+								scrollable scrollHeight="58vh"
+								emptyMessage="No software matches these filters."
+								sortMode="multiple" removableSort
+							>
+								<Column expander style={{ width: "3rem" }} exportable={false} />
+								<Column field="name" header="Program" sortable style={{ minWidth: "18rem" }}
+									body={(s) => (
+										<div>
+											<div className="sw-name">{s.name}</div>
+											<div className="sw-tags">
+												<span className="sw-pill sw-pill--muted">{s.type}</span>
+												{s.systemComponent && <span className="sw-pill sw-pill--muted">System component</span>}
+												{!s.canRemove && <span className="sw-pill sw-pill--warn">Not removable</span>}
+											</div>
+										</div>
+									)}
+								/>
+								<Column field="version" header="Version" sortable style={{ minWidth: "8rem" }} />
+								<Column field="publisher" header="Publisher" sortable style={{ minWidth: "12rem" }} />
+								<Column field="installDate" header="Installed on" sortable style={{ minWidth: "9rem" }}
+									body={(s) => s.installDate ? (
+										<div>
+											<div>{s.installDate}</div>
+											{s.dateSource && <div className="sw-sub">{s.dateSource}</div>}
+										</div>
+									) : <span className="sw-sub">Unknown</span>}
+								/>
+								<Column field="privilege" header="Privileges" sortable style={{ minWidth: "9rem" }}
+									body={(s) => (
+										<span className={`sw-pill ${s.privilege === "Administrator" ? "sw-pill--admin" : "sw-pill--ok"}`}
+											title={s.privilege === "Administrator" ? "Installed machine-wide: needed administrator rights" : "Installed for one user: no administrator rights needed"}>
+											<i className={`pi ${s.privilege === "Administrator" ? "pi-shield" : "pi-user"}`} /> {s.privilege}
+										</span>
+									)}
+								/>
+								<Column field="account" header="Account" sortable style={{ minWidth: "12rem" }}
+									body={(s) => (
+										<div>
+											<div>{s.account || "—"}</div>
+											{s.installedBy && s.installedBy !== s.account && <div className="sw-sub">Installed by {s.installedBy}</div>}
+										</div>
+									)}
+								/>
+								<Column field="arch" header="Arch" sortable style={{ minWidth: "6rem" }} />
+								<Column field="sizeMB" header="Size" sortable style={{ minWidth: "6rem", textAlign: "right" }}
+									body={(s) => s.sizeMB ? (s.sizeMB >= 1024 ? `${(s.sizeMB / 1024).toFixed(1)} GB` : `${s.sizeMB} MB`) : "—"}
+								/>
+							</DataTable>
+							<p className="sw-footnote">
+								Per-user programs are listed only for users signed in to the PC when it was queried. “Installed by” comes from the Windows Installer log, so it is known only for MSI installs still in that log.
+							</p>
+						</>
+					);
+				})()}
 				<div className="admin-dialog-footer">
 					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setInstalledSwDialog(false)} />
 				</div>
