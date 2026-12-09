@@ -49,6 +49,12 @@ sso_be/temp.py
 sso_be/test2.py
 sso_be/test_adsi.py
 
+# ---------- Generated reports (installed software, SBOMs) ----------
+/exports/
+
+# ---------- graphify knowledge graph (generated locally) ----------
+/graphify-out/
+
 # ---------- Logs & editor / OS clutter ----------
 *.log
 logs/
