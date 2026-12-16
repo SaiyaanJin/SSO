@@ -3774,7 +3774,8 @@ def _resolve_dns_for_computer(computer_id: str) -> str:
         result = conn.search_s(
             settings.ldap_base_dn,
             ldap.SCOPE_SUBTREE,
-            f"(&(objectClass=computer)(sAMAccountName={safe_id}*))",
+            # exact name only: a prefix match could pick a different computer
+            f"(&(objectClass=computer)(|(sAMAccountName={safe_id})(sAMAccountName={safe_id}$)))",
             ["dNSHostName"],
         )
         rec = next((r for r in result if r and r[0]), None)
@@ -3959,6 +3960,17 @@ def _is_user_pc_ip(ip) -> bool:
         return False
 
 
+def _critical_pc_reason(hostname: str):
+    """Why remote actions are refused on this machine, or None if it is a user
+    PC. Anything whose address is not certainly in the user-PC range is refused."""
+    ip = _resolve_ip(hostname)
+    if _is_user_pc_ip(ip):
+        return None
+    where = f"is {ip}" if ip else "has no DNS address"
+    return (f"Blocked: {_short_hostname(hostname)} {where}. This action is allowed only on "
+            f"user PCs ({_USER_PC_IP_MIN} – {_USER_PC_IP_MAX}), not on servers or critical PCs.")
+
+
 def _tcp_open(ip: str, port: int, timeout: float = 2.0) -> bool:
     try:
         with socket.create_connection((ip, port), timeout=timeout):
@@ -4126,6 +4138,11 @@ def admin_computer_shutdown(computer_id):
         return json_error(f"Could not resolve DNS hostname for computer '{computer_id}'. "
                           f"Ensure the computer account has a dNSHostName attribute.", 400)
 
+    blocked = _critical_pc_reason(hostname)
+    if blocked:
+        logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
+        return json_error(blocked, 403)
+
     success, err = _run_remote_shutdown(hostname, action_type, delay, message, force)
     if not success:
         logger.error("Remote %s failed for %s (%s): %s",
@@ -4175,6 +4192,12 @@ def admin_computers_bulk_shutdown():
         hostname = _resolve_dns_for_computer(cid)
         if not hostname:
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname from AD"})
+            continue
+
+        blocked = _critical_pc_reason(hostname)
+        if blocked:
+            failed_list.append({"id": cid, "error": blocked})
+            logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
             continue
 
         ok, err = _run_remote_shutdown(hostname, action_type, delay, message, force)
@@ -4704,6 +4727,11 @@ def admin_computer_install_software(computer_id):
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
+    blocked = _critical_pc_reason(hostname)
+    if blocked:
+        logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
+        return json_error(blocked, 403)
+
     ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
     admin_user = request.sso_user.get("User", "?")
     if not ok:
@@ -4750,6 +4778,12 @@ def admin_computers_bulk_install():
         hostname = _resolve_dns_for_computer(cid)
         if not hostname:
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
+            continue
+
+        blocked = _critical_pc_reason(hostname)
+        if blocked:
+            failed_list.append({"id": cid, "error": blocked})
+            logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
             continue
 
         ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
@@ -5206,11 +5240,12 @@ def admin_computer_uninstall_software(computer_id):
     hostname = _resolve_dns_for_computer(computer_id)
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
-    ip = _resolve_ip(hostname)
-    if not _is_user_pc_ip(ip):
-        return json_error(f"Software can only be uninstalled from user PCs ({_USER_PC_IP_MIN} – {_USER_PC_IP_MAX}). "
-                          f"{_short_hostname(hostname)} is {ip or 'not in DNS'}.", 403)
+    blocked = _critical_pc_reason(hostname)
+    if blocked:
+        logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
+        return json_error(blocked, 403)
 
+    ip = _resolve_ip(hostname)
     admin_user = request.sso_user.get("User", "?")
     logger.info("Software uninstall START: %r on %s (%s) by %s", name, computer_id, ip, admin_user)
     ok, message, needs_switches = _uninstall_on_pc(hostname, name, key, package, extra)
@@ -5392,6 +5427,11 @@ def admin_computer_install_updates(computer_id):
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
+    blocked = _critical_pc_reason(hostname)
+    if blocked:
+        logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
+        return json_error(blocked, 403)
+
     ps_script = _wu_install_script(kb_ids, auto_reboot)
     # Updates can take a long time — allow up to an hour. Must run as a
     # local SYSTEM task: WUA refuses download/install from a WinRM session.
@@ -5450,6 +5490,12 @@ def admin_computers_bulk_install_updates():
         hostname = _resolve_dns_for_computer(cid)
         if not hostname:
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
+            continue
+
+        blocked = _critical_pc_reason(hostname)
+        if blocked:
+            failed_list.append({"id": cid, "error": blocked})
+            logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
             continue
 
         ok, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=3600)

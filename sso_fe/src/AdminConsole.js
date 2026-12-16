@@ -1388,6 +1388,10 @@ export default function AdminConsole() {
 		}
 	};
 
+	// Selected machines that bulk actions must not touch. The address is read
+	// from the current list: the selection may predate the IP lookup.
+	const blockedSelection = selectedComputers.filter(s => !isUserPcIp(computerIps[s.Emp_id]));
+
 	// User account stats
 	const totalUsers    = userAccounts.length;
 	const activeUsers   = userAccounts.filter(u => u.Status === "Active").length;
@@ -1671,6 +1675,9 @@ export default function AdminConsole() {
 	const computerActionBody = (rowData) => {
 		const handleClick = (e) => {
 			const isActive = rowData.Status === "Active";
+			// The backend refuses these too; here they are greyed out up front
+			const blocked = !isUserPcIp(rowData.IP);
+			const label = (text) => blocked ? `${text} (user PCs only)` : text;
 			const items = [
 				{ label: "View Details",        icon: "pi pi-desktop",     command: () => openComputerDetail(rowData) },
 				{ label: "Edit Computer",       icon: "pi pi-pencil",      command: () => openEditComputer(rowData) },
@@ -1684,10 +1691,10 @@ export default function AdminConsole() {
 				{ label: "Reset Machine Account", icon: "pi pi-sync",    className: "action-menu-disable", command: () => { setSelectedUser(rowData); setComputerResetDialog(true); } },
 				{ label: "Move to OU",            icon: "pi pi-sitemap", className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setComputerMoveOu(""); setComputerMoveDialog(true); } },
 				{ separator: true },
-				{ label: "Shutdown Computer",     icon: "pi pi-power-off", className: "action-menu-shutdown", command: () => openShutdownDialog(rowData, "shutdown") },
-				{ label: "Restart Computer",      icon: "pi pi-refresh",   className: "action-menu-restart",  command: () => openShutdownDialog(rowData, "restart") },
+				{ label: label("Shutdown Computer"), disabled: blocked,     icon: "pi pi-power-off", className: "action-menu-shutdown", command: () => openShutdownDialog(rowData, "shutdown") },
+				{ label: label("Restart Computer"), disabled: blocked,      icon: "pi pi-refresh",   className: "action-menu-restart",  command: () => openShutdownDialog(rowData, "restart") },
 				{ separator: true },
-				{ label: "Install Software",      icon: "pi pi-box",       className: "action-menu-enable",   command: () => openInstallSoftwareDialog(rowData) },
+				{ label: label("Install Software"), disabled: blocked,      icon: "pi pi-box",       className: "action-menu-enable",   command: () => openInstallSoftwareDialog(rowData) },
 				{ label: "View Installed Software", icon: "pi pi-list",    className: "action-menu-enable",   command: () => openInstalledSoftwareDialog(rowData) },
 				{ separator: true },
 				{ label: "Scan for Updates",       icon: "pi pi-search",    className: "action-menu-enable",   command: () => openScanUpdatesDialog(rowData) },
@@ -2059,17 +2066,28 @@ export default function AdminConsole() {
 							<i className="pi pi-desktop" />
 							{selectedComputers.length} computer{selectedComputers.length !== 1 ? "s" : ""} selected
 						</span>
+						{blockedSelection.length > 0 && (
+							<span className="admin-bulk-bar__count" role="status" title={blockedSelection.map(c => c.Name?.replace(/\$$/, "")).join(", ")}>
+								<i className="pi pi-lock" />
+								{ipsLoading ? "Checking IP addresses…" : `${blockedSelection.length} not a user PC — actions blocked`}
+								{!ipsLoading && (
+									<button className="admin-bulk-btn" onClick={() => setSelectedComputers(selectedComputers.filter(c => !blockedSelection.includes(c)))}>
+										Deselect {blockedSelection.length === 1 ? "it" : "them"}
+									</button>
+								)}
+							</span>
+						)}
 						<div className="admin-bulk-bar__actions">
-							<button className="admin-bulk-btn admin-bulk-btn--shutdown" onClick={() => handleBulkShutdown("shutdown")} disabled={submitting}>
+							<button className="admin-bulk-btn admin-bulk-btn--shutdown" onClick={() => handleBulkShutdown("shutdown")} disabled={submitting || blockedSelection.length > 0}>
 								<i className="pi pi-power-off" /> Shutdown All
 							</button>
-							<button className="admin-bulk-btn admin-bulk-btn--restart" onClick={() => handleBulkShutdown("restart")} disabled={submitting}>
+							<button className="admin-bulk-btn admin-bulk-btn--restart" onClick={() => handleBulkShutdown("restart")} disabled={submitting || blockedSelection.length > 0}>
 								<i className="pi pi-refresh" /> Restart All
 							</button>
-							<button className="admin-bulk-btn admin-bulk-btn--install" onClick={() => openInstallSoftwareDialog(null, true)} disabled={submitting}>
+							<button className="admin-bulk-btn admin-bulk-btn--install" onClick={() => openInstallSoftwareDialog(null, true)} disabled={submitting || blockedSelection.length > 0}>
 								<i className="pi pi-box" /> Install Software
 							</button>
-							<button className="admin-bulk-btn admin-bulk-btn--updates" onClick={handleBulkInstallUpdates} disabled={submitting}>
+							<button className="admin-bulk-btn admin-bulk-btn--updates" onClick={handleBulkInstallUpdates} disabled={submitting || blockedSelection.length > 0}>
 								<i className="pi pi-cloud-download" /> Install Updates
 							</button>
 						</div>
@@ -3205,6 +3223,8 @@ export default function AdminConsole() {
 								icon="pi pi-download"
 								className="admin-save-btn"
 								onClick={() => handleInstallUpdates(false)}
+								disabled={!isUserPcIp(scanTarget?.IP)}
+								title={isUserPcIp(scanTarget?.IP) ? undefined : "Updates can be installed only on user PCs"}
 								loading={installUpdatesLoading}
 							/>
 						</div>
