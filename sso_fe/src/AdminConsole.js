@@ -3178,7 +3178,7 @@ export default function AdminConsole() {
 				<div className="admin-confirm-box" style={{ background: "rgba(2,132,199,0.06)", borderColor: "rgba(2,132,199,0.18)" }}>
 					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "var(--sso-info)" }} />
 					<div style={{ fontSize: "0.84rem", color: "var(--sso-ink-2)" }}>
-						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. An installer still running after 20 minutes is stopped.
+						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. A per-user setup (such as VSCodeUserSetup) is installed only for the person signed in on that PC; use the all-users (system) setup to install for everyone. An installer still running after 20 minutes is stopped.
 					</div>
 				</div>
 				<div className="admin-dialog-footer">

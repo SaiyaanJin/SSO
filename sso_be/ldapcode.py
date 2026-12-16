@@ -4630,7 +4630,10 @@ def _default_silent_args(path: str) -> str:
         if m.find(b".wixburn") >= 0:
             return "/quiet /norestart"
         if m.find(b"Inno Setup") >= 0:
-            return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"
+            args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"
+            if m.find("Visual Studio Code".encode("utf-16le")) >= 0:
+                args += " /MERGETASKS=!runcode"  # a silent setup opens VS Code otherwise
+            return args
         if m.find(b"NullsoftInst") >= 0:
             return "/S"
         if m.find(b"InstallShield") >= 0:
@@ -4638,19 +4641,83 @@ def _default_silent_args(path: str) -> str:
     return "/S"
 
 
+def _is_per_user_installer(path: str) -> bool:
+    """True for a setup that installs only for the account running it (such as
+    VSCodeUserSetup). Run as SYSTEM it would land in SYSTEM's own profile, where
+    nobody can see it. Inno Setup and NSIS builders ask for no admin rights in
+    the manifest of such a setup."""
+    import mmap
+    if os.path.splitext(path)[1].lower() != ".exe" or os.path.getsize(path) == 0:
+        return False
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        if m.find(b"Inno Setup") < 0 and m.find(b"NullsoftInst") < 0:
+            return False
+        at = m.find(b"requestedExecutionLevel")
+        return at >= 0 and b"asInvoker" in m[at:at + 120]
+
+
+# Runs $file with $argLine as the signed-in user, with their normal rights.
+# Sets $code / $note like the SYSTEM branch of _install_on_pc.
+_PS_INSTALL_AS_USER = r"""
+    $user = (Get-CimInstance Win32_ComputerSystem).UserName
+    if (-not $user) {  # signed in over Remote Desktop
+        $shell = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Select-Object -First 1
+        if ($shell) {
+            $o = Invoke-CimMethod -InputObject $shell -MethodName GetOwner
+            if ($o.User) { $user = "$($o.Domain)\$($o.User)" }
+        }
+    }
+    if (-not $user) { $note = 'nouser' }
+    else {
+        & "$env:WINDIR\System32\icacls.exe" $file /grant "${user}:(RX)" | Out-Null
+        $tn = 'SSO_UserInstall_' + [guid]::NewGuid().ToString('N')
+        $act = New-ScheduledTaskAction -Execute $file -Argument $argLine
+        $pri = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+        $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds ($limit + 60))
+        Register-ScheduledTask -TaskName $tn -Action $act -Principal $pri -Settings $set -Force -ErrorAction Stop | Out-Null
+        try {
+            Start-ScheduledTask -TaskName $tn -ErrorAction Stop
+            $start = Get-Date
+            do {
+                Start-Sleep -Seconds 2
+                $state  = (Get-ScheduledTask -TaskName $tn).State
+                $result = (Get-ScheduledTaskInfo -TaskName $tn).LastTaskResult
+                $age    = ((Get-Date) - $start).TotalSeconds
+                $busy   = $state -eq 'Running' -or $state -eq 'Queued' -or $result -eq 267009 -or $result -eq 267011
+                if ($result -eq 267011 -and $state -ne 'Running' -and $age -gt 60) { break }
+            } while ($busy -and $age -lt $limit)
+            if (-not $busy) { $code = $result }
+            elseif ($result -eq 267011 -and $state -ne 'Running') { $note = "Windows did not start it for $user" }
+            else { Stop-ScheduledTask -TaskName $tn; $note = 'timeout' }
+        } finally { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue }
+    }
+"""
+
+# Programs registered in SYSTEM's own profile, i.e. invisible to every user.
+_PS_SYSTEM_PROFILE_APPS = r"""
+function Get-SystemProfileApps {
+    Get-ChildItem 'Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+        Get-ItemProperty -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName }
+}
+"""
+
+
 def _install_on_pc(hostname: str, src_path: str, safe_name: str, silent_args: str = "",
                    limit: int = _INSTALL_TIMEOUT):
-    """Copy an installer to one PC and run it silently as SYSTEM, stopping it
-    after `limit` seconds. Returns (ok, message)."""
+    """Copy an installer to one PC and run it silently, stopping it after
+    `limit` seconds. Runs as SYSTEM, or as the signed-in user when the setup
+    only installs per user. Returns (ok, message)."""
     short = _short_hostname(hostname)
     reason = _winrm_preflight(hostname)
     if reason:
         return False, reason
     args = " ".join(silent_args.split()) or _default_silent_args(src_path)
+    per_user = _is_per_user_installer(src_path)
     ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
     if not ok:
         return False, copy_err
-    logger.info("Copied installer %s to %s, running with: %s", safe_name, short, args)
+    logger.info("Copied installer %s to %s, running as %s with: %s", safe_name, short,
+                "the signed-in user" if per_user else "SYSTEM", args)
 
     remote = f"C:\\Temp\\{safe_name}"
     ext = os.path.splitext(safe_name)[1].lower()
@@ -4660,25 +4727,36 @@ def _install_on_pc(hostname: str, src_path: str, safe_name: str, silent_args: st
         ".msu": ("$env:WINDIR\\System32\\wusa.exe", f'"{remote}" {args}'),
     }.get(ext, (remote, args))
     arg_literal = runner[1].replace("'", "''")
-    script = f"""
-$file = '{remote}'
-$code = $null; $note = $null
-try {{
-    Unblock-File -LiteralPath $file -ErrorAction SilentlyContinue
-    $p = Start-Process -FilePath "{runner[0]}" -ArgumentList '{arg_literal}' -PassThru -ErrorAction Stop
+    run_as_system = f"""
+    $before = @(Get-SystemProfileApps | ForEach-Object {{ $_.PSChildName }})
+    $product = ([string](Get-Item -LiteralPath $file).VersionInfo.ProductName).Trim()
+    $p = Start-Process -FilePath "{runner[0]}" -ArgumentList $argLine -PassThru -ErrorAction Stop
     [void]$p.Handle   # without this ExitCode is empty
     if ($p.WaitForExit({int(limit)} * 1000)) {{ $code = $p.ExitCode }}
     else {{
         & "$env:WINDIR\\System32\\taskkill.exe" /PID $p.Id /T /F | Out-Null
         $note = 'timeout'
     }}
+    # New there, or this same product installed over an earlier hidden copy
+    $hidden = @(Get-SystemProfileApps | Where-Object {{ $before -notcontains $_.PSChildName -or
+        ($product -and $_.DisplayName -like "*$product*") }} |
+        ForEach-Object {{ $_.DisplayName }}) -join ', '
+"""
+    script = f"""{_PS_SYSTEM_PROFILE_APPS}
+$file = '{remote}'
+$argLine = '{arg_literal}'
+$limit = {int(limit)}
+$code = $null; $note = $null; $user = $null; $hidden = $null
+try {{
+    Unblock-File -LiteralPath $file -ErrorAction SilentlyContinue
+{_PS_INSTALL_AS_USER if per_user else run_as_system}
 }} catch {{ $note = "$_" }}
 Start-Sleep -Seconds 1
 Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
-[PSCustomObject]@{{ code = $code; note = $note }} | ConvertTo-Json -Compress
+[PSCustomObject]@{{ code = $code; note = $note; user = $user; hidden = $hidden }} | ConvertTo-Json -Compress
 exit 0
 """
-    ok, stdout, stderr = _execute_remote_as_system(hostname, script, timeout=limit + 120)
+    ok, stdout, stderr = _execute_remote_as_system(hostname, script, timeout=limit + 180)
     if not ok:
         return False, f"Could not run the installer on {short}: {stderr or stdout}"
     try:
@@ -4688,13 +4766,22 @@ exit 0
     if info.get("note") == "timeout":
         return False, (f"The installer was still running after {limit // 60} minutes and was stopped. It is "
                        f"probably waiting for input: enter the vendor's silent switches (used: {args}).")
+    if info.get("note") == "nouser":
+        return False, (f"'{safe_name}' installs only for the person using the PC, and nobody is signed in on "
+                       f"{short}. Try again when they are signed in, or use the vendor's all-users (system) "
+                       f"installer.")
     if info.get("note"):
         return False, f"The installer could not be started: {info['note']}"
     code = info.get("code")
+    if code in _INSTALL_OK_CODES and info.get("hidden"):
+        return False, (f"The installer ran on {short}, but it is a per-user setup and put {info['hidden']} in the "
+                       f"Windows SYSTEM account, where users cannot see it. Use the vendor's all-users (system) "
+                       f"installer.")
     if code in _INSTALL_OK_CODES:
         if code == 2359302:
             return True, f"'{safe_name}' was already installed on {short}"
         return True, (f"'{safe_name}' installed successfully on {short}"
+                      + (f" for {info['user']} only" if info.get("user") else "")
                       + (" (a restart is needed to finish)" if code in (3010, 1641) else ""))
     text = _INSTALL_CODE_TEXT.get(code)
     return False, f"The installer failed with exit code {code}{f' ({text})' if text else ''}. Switches used: {args}"
