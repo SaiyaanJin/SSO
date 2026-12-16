@@ -1446,7 +1446,7 @@ export default function AdminConsole() {
 
 	const computerNameBody = (rowData) => (
 		<span className="admin-name-cell admin-name-clickable" onClick={() => openComputerDetail(rowData)} title="Click to view computer details">
-			<i className={`pi ${rowData.Device.icon}`} style={{ color: "#0ea5e9" }} />
+			<i className={`pi ${rowData.Device.icon}`} style={{ color: "var(--sso-info)" }} />
 			{rowData.Name.replace(/\$$/, "")}
 			<i className="pi pi-external-link" style={{ fontSize: "0.6rem", opacity: 0.5 }} />
 		</span>
@@ -1460,14 +1460,14 @@ export default function AdminConsole() {
 	);
 
 	const computerOsBody = (rowData) => (
-		<span style={{ fontSize: "0.78rem", color: "#475569" }}>
+		<span style={{ fontSize: "0.78rem", color: "var(--sso-ink-2)" }}>
 			{rowData.OS || <span style={{ opacity: 0.4 }}>—</span>}
-			{rowData.OSVersion && <span style={{ display: "block", color: "#94a3b8", fontSize: "0.72rem" }}>{rowData.OSVersion}</span>}
+			{rowData.OSVersion && <span style={{ display: "block", color: "var(--sso-ink-3)", fontSize: "0.72rem" }}>{rowData.OSVersion}</span>}
 		</span>
 	);
 
 	const computerDnsBody = (rowData) => (
-		<span style={{ fontSize: "0.78rem", color: "#334155", fontFamily: "monospace" }}>
+		<span style={{ fontSize: "0.78rem", color: "var(--sso-ink-2)", fontFamily: "monospace" }}>
 			{rowData.DNSHostName || <span style={{ opacity: 0.4 }}>—</span>}
 		</span>
 	);
@@ -1491,11 +1491,11 @@ export default function AdminConsole() {
 	};
 
 	const loggedOnUserBody = (rowData) => {
-		if (!rowData.Online || rowData.PingOnly) return <span style={{ color: "#94a3b8" }} title={rowData.PingOnly ? "Not checked on servers and critical PCs" : undefined}>—</span>;
+		if (!rowData.Online || rowData.PingOnly) return <span style={{ color: "var(--sso-ink-3)" }} title={rowData.PingOnly ? "Not checked on servers and critical PCs" : undefined}>—</span>;
 		if (!rowData.LoggedOnUser) {
 			return rowData.StatusError
-				? <span style={{ fontSize: "0.78rem", color: "#b45309" }} title={rowData.StatusError}>{rowData.StatusError}</span>
-				: <span style={{ fontSize: "0.8rem", color: "#94a3b8", fontStyle: "italic" }}>No one signed in</span>;
+				? <span style={{ fontSize: "0.78rem", color: "var(--sso-warning)" }} title={rowData.StatusError}>{rowData.StatusError}</span>
+				: <span style={{ fontSize: "0.8rem", color: "var(--sso-ink-3)", fontStyle: "italic" }}>No one signed in</span>;
 		}
 		return (
 			<span className="pc-user-list">
@@ -1517,7 +1517,7 @@ export default function AdminConsole() {
 		const ip = rowData.IP;
 		if (!ip) {
 			return (
-				<span style={{ fontSize: "0.78rem", color: ip === null ? "#dc2626" : "#94a3b8" }}>
+				<span style={{ fontSize: "0.78rem", color: ip === null ? "var(--sso-danger)" : "var(--sso-ink-3)" }}>
 					{ip === null ? "Unresolved" : "—"}
 				</span>
 			);
@@ -1526,7 +1526,7 @@ export default function AdminConsole() {
 		const copied = copiedId === cellId;
 		return (
 			<span className="admin-copy-cell" onClick={() => copyToClipboard(ip, cellId)} title="Click to copy">
-				<code className="admin-empid" style={{ color: "#0369a1" }}>{ip}</code>
+				<code className="admin-empid" style={{ color: "var(--sso-info)" }}>{ip}</code>
 				<i className={`pi ${copied ? "pi-check" : "pi-copy"} admin-copy-icon${copied ? " admin-copy-icon--ok" : ""}`} />
 			</span>
 		);
@@ -2165,11 +2165,11 @@ export default function AdminConsole() {
 					<div className="software-repo-panel">
 						<div className="software-repo-header" onClick={() => { setSoftwareRepoOpen(!softwareRepoOpen); if (!softwareRepoOpen && softwareRepoFiles.length === 0) fetchSoftwareRepo(); }}>
 							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-								<i className="pi pi-server" style={{ fontSize: "1.1rem", color: "#0284c7" }} />
-								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "#1e293b" }}>Software Repository</span>
+								<i className="pi pi-server" style={{ fontSize: "1.1rem", color: "var(--sso-info)" }} />
+								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "var(--sso-ink)" }}>Software Repository</span>
 								<span className="software-repo-badge">{softwareRepoFiles.length} installer{softwareRepoFiles.length !== 1 ? "s" : ""}</span>
 							</div>
-							<i className={`pi ${softwareRepoOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "#64748b" }} />
+							<i className={`pi ${softwareRepoOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "var(--sso-ink-3)" }} />
 						</div>
 						{softwareRepoOpen && (
 							<div className="software-repo-body">
@@ -2185,7 +2185,7 @@ export default function AdminConsole() {
 								</div>
 								{softwareRepoFiles.length === 0 && !softwareRepoLoading && (
 									<div className="software-repo-empty">
-										<i className="pi pi-inbox" style={{ fontSize: "2rem", color: "#94a3b8" }} />
+										<i className="pi pi-inbox" style={{ fontSize: "2rem", color: "var(--sso-ink-3)" }} />
 										<p>No installers in repository yet. Upload .msi or .exe files to get started.</p>
 									</div>
 								)}
@@ -2217,11 +2217,11 @@ export default function AdminConsole() {
 					<div className="software-repo-panel">
 						<div className="software-repo-header" onClick={() => setPrintersOpen(!printersOpen)}>
 							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-								<i className="pi pi-print" style={{ fontSize: "1.1rem", color: "#0284c7" }} />
-								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "#1e293b" }}>Printers</span>
+								<i className="pi pi-print" style={{ fontSize: "1.1rem", color: "var(--sso-info)" }} />
+								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "var(--sso-ink)" }}>Printers</span>
 								<span className="software-repo-badge">{printersLoading ? "Loading…" : printersError ? "Unavailable" : `${printers.length} printer${printers.length !== 1 ? "s" : ""}`}</span>
 							</div>
-							<i className={`pi ${printersOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "#64748b" }} />
+							<i className={`pi ${printersOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "var(--sso-ink-3)" }} />
 						</div>
 						{printersOpen && (
 							<div className="software-repo-body">
@@ -2233,7 +2233,7 @@ export default function AdminConsole() {
 								<DataTable value={printers} loading={printersLoading} dataKey="Share" stripedRows showGridlines className="admin-table"
 									emptyMessage={printersError || "No printers are shared in Active Directory."}>
 									<Column header="#"       body={rowNumBody} style={{ width: "3.5rem", textAlign: "center" }} />
-									<Column field="Name"     header="Printer Name" sortable body={p => <span className="admin-name-cell"><i className="pi pi-print" style={{ color: "#0ea5e9" }} />{p.Name}</span>} />
+									<Column field="Name"     header="Printer Name" sortable body={p => <span className="admin-name-cell"><i className="pi pi-print" style={{ color: "var(--sso-info)" }} />{p.Name}</span>} />
 									<Column field="Port"     header="IP Address / Port" sortable body={p => computerIpBody({ IP: p.Port, Emp_id: p.Share })} />
 									<Column field="Driver"   header="Driver" sortable />
 									<Column field="Server"   header="Print Server" sortable />
@@ -2356,7 +2356,7 @@ export default function AdminConsole() {
 				onHide={hideAll}
 			>
 				<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.05)", borderColor: "rgba(220,38,38,0.15)", marginBottom: "1.25rem" }}>
-					<i className="pi pi-user" style={{ fontSize: "1.4rem", color: "#dc2626" }} />
+					<i className="pi pi-user" style={{ fontSize: "1.4rem", color: "var(--sso-danger)" }} />
 					<div>
 						<strong>{selectedUser?.Name}</strong>
 						<p>ID: <code>{selectedUser?.Emp_id}</code> &nbsp;·&nbsp; {selectedUser?.Department}</p>
@@ -2418,11 +2418,11 @@ export default function AdminConsole() {
 				onHide={hideAll}
 			>
 				<div className="admin-confirm-box" style={{ background: "rgba(251,191,36,0.07)", borderColor: "rgba(251,191,36,0.25)", marginBottom: "1.25rem" }}>
-					<i className="pi pi-lock" style={{ fontSize: "1.4rem", color: "#d97706" }} />
+					<i className="pi pi-lock" style={{ fontSize: "1.4rem", color: "var(--sso-warning)" }} />
 					<div>
 						<strong>{selectedUser?.Name}</strong>
 						<p>ID: <code>{selectedUser?.Emp_id}</code> &nbsp;·&nbsp; {selectedUser?.Department}</p>
-						<p style={{ marginTop: "6px", fontSize: "0.82rem", color: "#92400e" }}>
+						<p style={{ marginTop: "6px", fontSize: "0.82rem", color: "var(--sso-warning)" }}>
 							This account is currently <b>locked out</b> due to repeated failed login attempts.
 							Clicking <b>Unlock</b> will immediately clear the lockout and allow the user to log in again.
 						</p>
@@ -2457,8 +2457,8 @@ export default function AdminConsole() {
 				className="admin-dialog"
 				onHide={hideAll}
 			>
-				{detailLoading && <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}><i className="pi pi-spin pi-spinner" style={{ fontSize: "2rem" }} /></div>}
-				{detailData?.error && <div style={{ padding: "20px", color: "#dc2626" }}>Error: {detailData.error}</div>}
+				{detailLoading && <div style={{ padding: "40px", textAlign: "center", color: "var(--sso-ink-3)" }}><i className="pi pi-spin pi-spinner" style={{ fontSize: "2rem" }} /></div>}
+				{detailData?.error && <div style={{ padding: "20px", color: "var(--sso-danger)" }}>Error: {detailData.error}</div>}
 				{detailData && !detailData.error && (
 					<div className="admin-detail-grid">
 						{[
@@ -2507,7 +2507,7 @@ export default function AdminConsole() {
 				modal className="admin-dialog" onHide={hideAll}
 			>
 				<div className="admin-confirm-box" style={{ background: "rgba(234,88,12,0.07)", borderColor: "rgba(234,88,12,0.25)" }}>
-					<i className="pi pi-exclamation-triangle" style={{ color: "#ea580c" }} />
+					<i className="pi pi-exclamation-triangle" style={{ color: "var(--sso-warning)" }} />
 					<div>
 						<strong>{selectedUser?.Name}</strong>
 						<p>The user will be required to change their password the next time they log in. Their current session will not be interrupted.</p>
@@ -2529,7 +2529,7 @@ export default function AdminConsole() {
 				{!otpResult ? (
 					<>
 						<div className="admin-confirm-box" style={{ background: "rgba(16,185,129,0.07)", borderColor: "rgba(16,185,129,0.25)" }}>
-							<i className="pi pi-send" style={{ color: "#059669" }} />
+							<i className="pi pi-send" style={{ color: "var(--sso-success)" }} />
 							<div>
 								<strong>{selectedUser?.Name} ({selectedUser?.Emp_id})</strong>
 								<p>An OTP email will be sent to the user's registered address so they can reset their own password.</p>
@@ -2543,11 +2543,11 @@ export default function AdminConsole() {
 				) : (
 					<>
 						<div className="admin-confirm-box" style={{ background: "rgba(16,185,129,0.09)", borderColor: "rgba(16,185,129,0.28)" }}>
-							<i className="pi pi-check-circle" style={{ color: "#059669", fontSize: "1.8rem" }} />
+							<i className="pi pi-check-circle" style={{ color: "var(--sso-success)", fontSize: "1.8rem" }} />
 							<div>
 								<strong>OTP Sent Successfully</strong>
 								<p>Email sent to: <b>{otpResult.masked_email}</b></p>
-								{otpResult.is_fallback && <p style={{ color: "#d97706", marginTop: 4 }}>⚠ No email on file — sent to IT helpdesk instead.</p>}
+								{otpResult.is_fallback && <p style={{ color: "var(--sso-warning)", marginTop: 4 }}>⚠ No email on file — sent to IT helpdesk instead.</p>}
 								<p style={{ marginTop: 4 }}>Expires in: {Math.floor(otpResult.expires_in / 60)} minutes</p>
 							</div>
 						</div>
@@ -2579,8 +2579,8 @@ export default function AdminConsole() {
 					<div>
 						<strong>This action cannot be undone.</strong>
 						<p>The computer account <b>{selectedUser?.Name}</b> ({selectedUser?.Emp_id}) will be permanently removed from Active Directory.</p>
-						<p style={{ marginTop: 6, fontSize: "0.82rem", color: "#64748b" }}>
-							<i className="pi pi-desktop" style={{ marginRight: 4, color: "#0ea5e9" }} />
+						<p style={{ marginTop: 6, fontSize: "0.82rem", color: "var(--sso-ink-3)" }}>
+							<i className="pi pi-desktop" style={{ marginRight: 4, color: "var(--sso-info)" }} />
 							{selectedUser?.DNSHostName || "No DNS hostname recorded"}
 						</p>
 					</div>
@@ -2652,7 +2652,7 @@ export default function AdminConsole() {
 			>
 				<div style={{ marginBottom: 14 }}>
 					<span className="admin-search" style={{ width: "100%" }}>
-						<i className="pi pi-search" style={{ color: "#94a3b8" }} />
+						<i className="pi pi-search" style={{ color: "var(--sso-ink-3)" }} />
 						<InputText
 							value={groupSearchVal}
 							onChange={e => setGroupSearchVal(e.target.value)}
@@ -2664,7 +2664,7 @@ export default function AdminConsole() {
 
 				<div style={{ maxHeight: "320px", overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
 					{groupsLoading ? (
-						<div style={{ padding: 30, textAlign: "center", color: "#64748b" }}><i className="pi pi-spin pi-spinner" style={{ fontSize: "1.4rem" }} /></div>
+						<div style={{ padding: 30, textAlign: "center", color: "var(--sso-ink-3)" }}><i className="pi pi-spin pi-spinner" style={{ fontSize: "1.4rem" }} /></div>
 					) : (
 						allGroups
 							.filter(g => !groupSearchVal || g.CN.toLowerCase().includes(groupSearchVal.toLowerCase()))
@@ -2673,8 +2673,8 @@ export default function AdminConsole() {
 								return (
 									<div key={g.CN} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderBottom: "1px solid #f1f5f9" }}>
 										<div>
-											<strong style={{ fontSize: "0.88rem", color: "#0f172a" }}>{g.CN}</strong>
-											{g.Description && <span style={{ display: "block", fontSize: "0.76rem", color: "#64748b" }}>{g.Description}</span>}
+											<strong style={{ fontSize: "0.88rem", color: "var(--sso-ink)" }}>{g.CN}</strong>
+											{g.Description && <span style={{ display: "block", fontSize: "0.76rem", color: "var(--sso-ink-3)" }}>{g.Description}</span>}
 										</div>
 										{isMember ? (
 											<Button
@@ -2721,14 +2721,14 @@ export default function AdminConsole() {
 				onHide={hideAll}
 			>
 				<div className="admin-confirm-box" style={{ background: "rgba(14,165,233,0.07)", borderColor: "rgba(14,165,233,0.25)" }}>
-					<i className="pi pi-user" style={{ fontSize: "1.4rem", color: "#0284c7" }} />
+					<i className="pi pi-user" style={{ fontSize: "1.4rem", color: "var(--sso-info)" }} />
 					<div>
 						<strong>{pwdExpiryTarget?.Name}</strong>
 						<p>Current setting: <b>{pwdExpiryTarget?.PwdExpiry === null ? "Never Expires" : "Normal Domain Policy"}</b></p>
 					</div>
 				</div>
 
-				<p style={{ fontSize: "0.88rem", color: "#475569", margin: "14px 0" }}>Choose password expiry rule for this user:</p>
+				<p style={{ fontSize: "0.88rem", color: "var(--sso-ink-2)", margin: "14px 0" }}>Choose password expiry rule for this user:</p>
 
 				<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
 					<Button
@@ -2777,7 +2777,7 @@ export default function AdminConsole() {
 						onChange={e => setAcctExpiryDate(e.target.value)}
 						disabled={acctExpiryLoading}
 					/>
-					<small style={{ color: "#64748b", marginTop: 4, display: "block" }}>Leave blank to remove expiry (account never expires).</small>
+					<small style={{ color: "var(--sso-ink-3)", marginTop: 4, display: "block" }}>Leave blank to remove expiry (account never expires).</small>
 				</div>
 
 				<div className="admin-dialog-footer">
@@ -2805,20 +2805,20 @@ export default function AdminConsole() {
 				{bulkResult && (
 					<div>
 						<div className="admin-confirm-box" style={{ background: "rgba(16,185,129,0.08)", borderColor: "rgba(16,185,129,0.25)" }}>
-							<i className="pi pi-check-circle" style={{ color: "#059669", fontSize: "1.6rem" }} />
+							<i className="pi pi-check-circle" style={{ color: "var(--sso-success)", fontSize: "1.6rem" }} />
 							<div>
 								<strong>{bulkResult.success?.length || 0} accounts updated successfully</strong>
 								{bulkResult.failed?.length > 0 && (
-									<p style={{ color: "#dc2626", marginTop: 4 }}>⚠ {bulkResult.failed.length} failed.</p>
+									<p style={{ color: "var(--sso-danger)", marginTop: 4 }}>⚠ {bulkResult.failed.length} failed.</p>
 								)}
 							</div>
 						</div>
 
 						{bulkResult.failed?.length > 0 && (
 							<div style={{ marginTop: 12, maxHeight: 150, overflowY: "auto" }}>
-								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed Users:</strong>
+								<strong style={{ fontSize: "0.8rem", color: "var(--sso-danger)" }}>Failed Users:</strong>
 								{bulkResult.failed.map(f => (
-									<div key={f.username} style={{ fontSize: "0.78rem", color: "#64748b" }}>
+									<div key={f.username} style={{ fontSize: "0.78rem", color: "var(--sso-ink-3)" }}>
 										• {f.username}: {f.error}
 									</div>
 								))}
@@ -2849,10 +2849,10 @@ export default function AdminConsole() {
 				onHide={hideAll}
 			>
 				<div className="admin-confirm-box" style={{ background: "rgba(14,165,233,0.07)", borderColor: "rgba(14,165,233,0.25)" }}>
-					<i className="pi pi-desktop" style={{ color: "#0284c7" }} />
+					<i className="pi pi-desktop" style={{ color: "var(--sso-info)" }} />
 					<div>
 						<strong>{selectedUser?.Name}</strong>
-						<p style={{ marginTop: 4, fontSize: "0.82rem", color: "#334155" }}>
+						<p style={{ marginTop: 4, fontSize: "0.82rem", color: "var(--sso-ink-2)" }}>
 							This will generate a new machine trust password for the computer account in AD.
 							The computer will be forced to re-negotiate domain trust on next startup.
 						</p>
@@ -2991,14 +2991,14 @@ export default function AdminConsole() {
 			>
 				{/* Target info */}
 				<div className="admin-confirm-box shutdown-warning-box">
-					<i className="pi pi-desktop" style={{ fontSize: "1.6rem", color: "#ea580c" }} />
+					<i className="pi pi-desktop" style={{ fontSize: "1.6rem", color: "var(--sso-warning)" }} />
 					<div>
-						<strong style={{ color: "#9a3412" }}>{shutdownTarget?.Name?.replace(/\$$/, "")}</strong>
-						<p style={{ marginTop: 3, fontSize: "0.82rem", color: "#7c3500" }}>
+						<strong style={{ color: "var(--sso-warning)" }}>{shutdownTarget?.Name?.replace(/\$$/, "")}</strong>
+						<p style={{ marginTop: 3, fontSize: "0.82rem", color: "var(--sso-warning)" }}>
 							<i className="pi pi-globe" style={{ marginRight: 4 }} />
 							{shutdownTarget?.DNSHostName || "No DNS hostname recorded"}
 						</p>
-						<p style={{ marginTop: 2, fontSize: "0.80rem", color: "#7c3500" }}>
+						<p style={{ marginTop: 2, fontSize: "0.80rem", color: "var(--sso-warning)" }}>
 							<i className="pi pi-microsoft" style={{ marginRight: 4 }} />
 							{shutdownTarget?.OS || "Unknown OS"}
 						</p>
@@ -3038,7 +3038,7 @@ export default function AdminConsole() {
 
 				{/* Broadcast message */}
 				<div className="admin-field">
-					<label>Broadcast Message to User <span style={{ color: "#94a3b8", fontWeight: 400, textTransform: "none", fontSize: "0.78rem" }}>(optional — displayed on target PC before {shutdownType})</span></label>
+					<label>Broadcast Message to User <span style={{ color: "var(--sso-ink-3)", fontWeight: 400, textTransform: "none", fontSize: "0.78rem" }}>(optional — displayed on target PC before {shutdownType})</span></label>
 					<InputText
 						value={shutdownMessage}
 						onChange={e => setShutdownMessage(e.target.value)}
@@ -3055,14 +3055,14 @@ export default function AdminConsole() {
 						onChange={e => setShutdownForce(e.target.checked)}
 						style={{ width: 16, height: 16, cursor: "pointer", accentColor: "#dc2626" }}
 					/>
-					<label htmlFor="shutdown-force-toggle" style={{ cursor: "pointer", fontSize: "0.88rem", fontWeight: 700, color: shutdownForce ? "#b91c1c" : "#475569", margin: 0 }}>
-						Force close all running applications <span style={{ fontWeight: 400, color: "#64748b" }}>(/f flag — apps won't get a chance to save)</span>
+					<label htmlFor="shutdown-force-toggle" style={{ cursor: "pointer", fontSize: "0.88rem", fontWeight: 700, color: shutdownForce ? "var(--sso-danger)" : "var(--sso-ink-2)", margin: 0 }}>
+						Force close all running applications <span style={{ fontWeight: 400, color: "var(--sso-ink-3)" }}>(/f flag — apps won't get a chance to save)</span>
 					</label>
 				</div>
 
 				{/* Double-confirm guard */}
 				<div className="admin-field" style={{ borderTop: "1px solid rgba(220,38,38,0.14)", paddingTop: 16, marginTop: 4 }}>
-					<label style={{ color: "#dc2626" }}>
+					<label style={{ color: "var(--sso-danger)" }}>
 						<i className="pi pi-exclamation-triangle" style={{ marginRight: 6 }} />
 						Type <strong style={{ fontFamily: "monospace" }}>{shutdownTarget?.Name?.replace(/\$$/, "")}</strong> to confirm
 					</label>
@@ -3107,21 +3107,21 @@ export default function AdminConsole() {
 				{shutdownResult && (
 					<div>
 						<div className="admin-confirm-box" style={{ background: "rgba(234,88,12,0.07)", borderColor: "rgba(234,88,12,0.28)", marginBottom: 16 }}>
-							<i className="pi pi-power-off" style={{ color: "#ea580c", fontSize: "1.6rem" }} />
+							<i className="pi pi-power-off" style={{ color: "var(--sso-warning)", fontSize: "1.6rem" }} />
 							<div>
-								<strong style={{ color: "#9a3412" }}>{shutdownResult.success?.length || 0} machine{shutdownResult.success?.length !== 1 ? "s" : ""} queued for {shutdownResult.type === "restart" ? "restart" : "shutdown"}</strong>
+								<strong style={{ color: "var(--sso-warning)" }}>{shutdownResult.success?.length || 0} machine{shutdownResult.success?.length !== 1 ? "s" : ""} queued for {shutdownResult.type === "restart" ? "restart" : "shutdown"}</strong>
 								{shutdownResult.failed?.length > 0 && (
-									<p style={{ color: "#dc2626", marginTop: 4, fontSize: "0.85rem" }}>⚠ {shutdownResult.failed.length} machine{shutdownResult.failed.length !== 1 ? "s" : ""} failed.</p>
+									<p style={{ color: "var(--sso-danger)", marginTop: 4, fontSize: "0.85rem" }}>⚠ {shutdownResult.failed.length} machine{shutdownResult.failed.length !== 1 ? "s" : ""} failed.</p>
 								)}
 							</div>
 						</div>
 
 						{shutdownResult.success?.length > 0 && (
 							<div style={{ marginBottom: 12 }}>
-								<strong style={{ fontSize: "0.8rem", color: "#15803d" }}>✓ Queued Successfully:</strong>
+								<strong style={{ fontSize: "0.8rem", color: "var(--sso-success)" }}>✓ Queued Successfully:</strong>
 								<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
 									{shutdownResult.success.map(id => (
-										<span key={id} className="admin-dept-badge" style={{ borderColor: "rgba(21,128,61,0.26)", background: "rgba(21,128,61,0.08)", color: "#15803d" }}>{id}</span>
+										<span key={id} className="admin-dept-badge" style={{ borderColor: "rgba(21,128,61,0.26)", background: "rgba(21,128,61,0.08)", color: "var(--sso-success)" }}>{id}</span>
 									))}
 								</div>
 							</div>
@@ -3129,9 +3129,9 @@ export default function AdminConsole() {
 
 						{shutdownResult.failed?.length > 0 && (
 							<div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid rgba(220,38,38,0.18)", borderRadius: 8, padding: "10px 12px" }}>
-								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed Machines:</strong>
+								<strong style={{ fontSize: "0.8rem", color: "var(--sso-danger)" }}>Failed Machines:</strong>
 								{shutdownResult.failed.map(f => (
-									<div key={f.id} style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 4 }}>
+									<div key={f.id} style={{ fontSize: "0.78rem", color: "var(--sso-ink-3)", marginTop: 4 }}>
 										• <strong>{f.id}</strong>: {f.error}
 									</div>
 								))}
@@ -3172,12 +3172,12 @@ export default function AdminConsole() {
 					/>
 				</div>
 				<div className="admin-field">
-					<label>Silent Install Arguments <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.78rem" }}>(optional — e.g. /qn /norestart)</span></label>
+					<label>Silent Install Arguments <span style={{ color: "var(--sso-ink-3)", fontWeight: 400, fontSize: "0.78rem" }}>(optional — e.g. /qn /norestart)</span></label>
 					<InputText value={installSilentArgs} onChange={e => setInstallSilentArgs(e.target.value)} placeholder="Leave empty for defaults" />
 				</div>
 				<div className="admin-confirm-box" style={{ background: "rgba(2,132,199,0.06)", borderColor: "rgba(2,132,199,0.18)" }}>
-					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "#0284c7" }} />
-					<div style={{ fontSize: "0.84rem", color: "#475569" }}>
+					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "var(--sso-info)" }} />
+					<div style={{ fontSize: "0.84rem", color: "var(--sso-ink-2)" }}>
 						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. An installer still running after 20 minutes is stopped.
 					</div>
 				</div>
@@ -3203,27 +3203,27 @@ export default function AdminConsole() {
 			>
 				{scanLoading && (
 					<div style={{ textAlign: "center", padding: "40px 0" }}>
-						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
-						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Scanning for available updates...</p>
-						<p style={{ color: "#94a3b8", fontSize: "0.82rem" }}>This may take a few minutes depending on the PC</p>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "var(--sso-info)" }} />
+						<p style={{ color: "var(--sso-ink-3)", marginTop: 16, fontWeight: 600 }}>Scanning for available updates...</p>
+						<p style={{ color: "var(--sso-ink-3)", fontSize: "0.82rem" }}>This may take a few minutes depending on the PC</p>
 					</div>
 				)}
 				{!scanLoading && scanError && (
 					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
-						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
-						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{scanError}</div>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "var(--sso-danger)" }} />
+						<div style={{ fontSize: "0.85rem", color: "var(--sso-danger)", wordBreak: "break-word" }}>{scanError}</div>
 					</div>
 				)}
 				{!scanLoading && !scanError && scanResults.length === 0 && (
 					<div style={{ textAlign: "center", padding: "40px 0" }}>
-						<i className="pi pi-check-circle" style={{ fontSize: "2.5rem", color: "#16a34a" }} />
-						<p style={{ color: "#1e293b", marginTop: 16, fontWeight: 700 }}>System is up to date!</p>
-						<p style={{ color: "#64748b", fontSize: "0.85rem" }}>No pending Windows Updates found on this machine.</p>
+						<i className="pi pi-check-circle" style={{ fontSize: "2.5rem", color: "var(--sso-success)" }} />
+						<p style={{ color: "var(--sso-ink)", marginTop: 16, fontWeight: 700 }}>System is up to date!</p>
+						<p style={{ color: "var(--sso-ink-3)", fontSize: "0.85rem" }}>No pending Windows Updates found on this machine.</p>
 					</div>
 				)}
 				{!scanLoading && scanResults.length > 0 && (
 					<>
-						<div style={{ marginBottom: 12, fontSize: "0.85rem", color: "#475569" }}>
+						<div style={{ marginBottom: 12, fontSize: "0.85rem", color: "var(--sso-ink-2)" }}>
 							<strong>{scanResults.length}</strong> update{scanResults.length !== 1 ? "s" : ""} available. Select which to install or install all.
 						</div>
 						<DataTable
@@ -3283,14 +3283,14 @@ export default function AdminConsole() {
 			>
 				{installedSwLoading && (
 					<div style={{ textAlign: "center", padding: "60px 0" }}>
-						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
-						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Collecting programs, store apps, services and installer history…</p>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "var(--sso-info)" }} />
+						<p style={{ color: "var(--sso-ink-3)", marginTop: 16, fontWeight: 600 }}>Collecting programs, store apps, services and installer history…</p>
 					</div>
 				)}
 				{!installedSwLoading && installedSwError && (
 					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
-						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
-						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{installedSwError}</div>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "var(--sso-danger)" }} />
+						<div style={{ fontSize: "0.85rem", color: "var(--sso-danger)", wordBreak: "break-word" }}>{installedSwError}</div>
 					</div>
 				)}
 				{!installedSwLoading && !installedSwError && (() => {
@@ -3447,34 +3447,34 @@ export default function AdminConsole() {
 				{uninstallItem && (
 					<>
 						<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.05)", borderColor: "rgba(220,38,38,0.18)", marginBottom: "1.25rem" }}>
-							<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
-							<div style={{ fontSize: "0.88rem", wordBreak: "break-word" }}>
+							<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "var(--sso-danger)" }} />
+							<div className="uninstall-question" style={{ fontSize: "0.88rem", wordBreak: "break-word" }}>
 								Uninstall <strong>{uninstallItem.program.name}</strong>
 								{uninstallItem.program.version && ` (version ${uninstallItem.program.version})`} from <strong>{uninstallItem.computer.Name?.replace(/\$$/, "")}</strong>?
-								<div style={{ marginTop: 6, color: "#64748b", fontSize: "0.82rem" }}>
+								<div style={{ marginTop: 6, color: "var(--sso-ink-3)", fontSize: "0.82rem" }}>
 									{uninstallItem.program.scope === "User"
 										? `It is removed for ${uninstallItem.program.account} only, who must stay signed in.`
 										: "It is removed for everyone who uses this PC."}
 									{" "}The user is not asked first and may lose unsaved work if the program is open.
 								</div>
 								{uninstallItem.program.systemComponent && (
-									<div style={{ marginTop: 6, color: "#b45309", fontSize: "0.82rem", fontWeight: 700 }}>
+									<div style={{ marginTop: 6, color: "var(--sso-warning)", fontSize: "0.82rem", fontWeight: 700 }}>
 										This is a hidden component. Other programs may stop working without it.
 									</div>
 								)}
 							</div>
 						</div>
 						{uninstallError && (
-							<div role="alert" style={{ color: "#b91c1c", fontSize: "0.84rem", marginBottom: "1rem", wordBreak: "break-word" }}>{uninstallError}</div>
+							<div role="alert" style={{ color: "var(--sso-danger)", fontSize: "0.84rem", marginBottom: "1rem", wordBreak: "break-word" }}>{uninstallError}</div>
 						)}
 						{uninstallNeedsArgs && uninstallItem.program.scope !== "Store" && (
 							<div className="admin-field">
-								<label htmlFor="uninstall-args">Silent Uninstall Switches <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.78rem" }}>(from the vendor — added to the uninstall command)</span></label>
+								<label htmlFor="uninstall-args">Silent Uninstall Switches <span style={{ color: "var(--sso-ink-3)", fontWeight: 400, fontSize: "0.78rem" }}>(from the vendor — added to the uninstall command)</span></label>
 								<InputText id="uninstall-args" value={uninstallArgs} onChange={e => setUninstallArgs(e.target.value)} placeholder="e.g. /S or /quiet /norestart" disabled={uninstalling} />
 							</div>
 						)}
 						{uninstalling && (
-							<p style={{ color: "#64748b", fontSize: "0.84rem" }}>Uninstalling. This can take several minutes; keep this page open to see the result.</p>
+							<p style={{ color: "var(--sso-ink-3)", fontSize: "0.84rem" }}>Uninstalling. This can take several minutes; keep this page open to see the result.</p>
 						)}
 						<div className="admin-dialog-footer">
 							<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setUninstallItem(null)} disabled={uninstalling} />
@@ -3500,14 +3500,14 @@ export default function AdminConsole() {
 			>
 				{updateHistoryLoading && (
 					<div style={{ textAlign: "center", padding: "40px 0" }}>
-						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "#0284c7" }} />
-						<p style={{ color: "#64748b", marginTop: 16, fontWeight: 600 }}>Loading update history...</p>
+						<i className="pi pi-spin pi-spinner" style={{ fontSize: "2.5rem", color: "var(--sso-info)" }} />
+						<p style={{ color: "var(--sso-ink-3)", marginTop: 16, fontWeight: 600 }}>Loading update history...</p>
 					</div>
 				)}
 				{!updateHistoryLoading && updateHistoryError && (
 					<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.06)", borderColor: "rgba(220,38,38,0.22)", margin: "8px 0 14px" }}>
-						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
-						<div style={{ fontSize: "0.85rem", color: "#7f1d1d", wordBreak: "break-word" }}>{updateHistoryError}</div>
+						<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "var(--sso-danger)" }} />
+						<div style={{ fontSize: "0.85rem", color: "var(--sso-danger)", wordBreak: "break-word" }}>{updateHistoryError}</div>
 					</div>
 				)}
 				{!updateHistoryLoading && !updateHistoryError && (
@@ -3555,27 +3555,27 @@ export default function AdminConsole() {
 				{installResult && (
 					<div>
 						<div className="admin-confirm-box" style={{ background: "rgba(22,163,74,0.06)", borderColor: "rgba(22,163,74,0.18)", marginBottom: 16 }}>
-							<i className="pi pi-check-circle" style={{ fontSize: "1.4rem", color: "#16a34a" }} />
+							<i className="pi pi-check-circle" style={{ fontSize: "1.4rem", color: "var(--sso-success)" }} />
 							<div>
-								<strong style={{ color: "#166534" }}>{installResult.success?.length || 0} machine{installResult.success?.length !== 1 ? "s" : ""} succeeded</strong>
+								<strong style={{ color: "var(--sso-success)" }}>{installResult.success?.length || 0} machine{installResult.success?.length !== 1 ? "s" : ""} succeeded</strong>
 								{installResult.failed?.length > 0 && (
-									<p style={{ color: "#dc2626", marginTop: 4, fontSize: "0.85rem" }}>✗ {installResult.failed.length} machine{installResult.failed.length !== 1 ? "s" : ""} failed</p>
+									<p style={{ color: "var(--sso-danger)", marginTop: 4, fontSize: "0.85rem" }}>✗ {installResult.failed.length} machine{installResult.failed.length !== 1 ? "s" : ""} failed</p>
 								)}
 							</div>
 						</div>
 						{installResult.success?.length > 0 && (
 							<div style={{ maxHeight: 140, overflowY: "auto", border: "1px solid rgba(22,163,74,0.18)", borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
-								<strong style={{ fontSize: "0.8rem", color: "#16a34a" }}>Succeeded:</strong>
+								<strong style={{ fontSize: "0.8rem", color: "var(--sso-success)" }}>Succeeded:</strong>
 								{installResult.success.map(id => (
-									<div key={id} style={{ fontSize: "0.78rem", color: "#334155", marginTop: 3 }}>✓ {id}</div>
+									<div key={id} style={{ fontSize: "0.78rem", color: "var(--sso-ink-2)", marginTop: 3 }}>✓ {id}</div>
 								))}
 							</div>
 						)}
 						{installResult.failed?.length > 0 && (
 							<div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid rgba(220,38,38,0.18)", borderRadius: 8, padding: "10px 12px" }}>
-								<strong style={{ fontSize: "0.8rem", color: "#dc2626" }}>Failed:</strong>
+								<strong style={{ fontSize: "0.8rem", color: "var(--sso-danger)" }}>Failed:</strong>
 								{installResult.failed.map(f => (
-									<div key={f.id} style={{ fontSize: "0.78rem", color: "#64748b", marginTop: 4 }}>
+									<div key={f.id} style={{ fontSize: "0.78rem", color: "var(--sso-ink-3)", marginTop: 4 }}>
 										• <strong>{f.id}</strong>: {f.error}
 									</div>
 								))}

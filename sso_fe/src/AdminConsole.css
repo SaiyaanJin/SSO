@@ -1247,11 +1247,7 @@ html[data-theme="dark"] .admin-detail-row:nth-child(even) {
 	font-weight: 900;
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
-	color: #94a3b8;
-}
-
-html[data-theme="dark"] .admin-detail-label {
-	color: #64748b;
+	color: var(--sso-ink-3);
 }
 
 .admin-detail-val {
@@ -2129,23 +2125,23 @@ html[data-theme="dark"] .software-repo-card__info span {
 
 .update-severity--critical {
 	background: rgba(220, 38, 38, 0.12);
-	color: #dc2626;
+	color: #b91c1c;
 }
 
 .update-severity--important {
 	background: rgba(234, 88, 12, 0.12);
-	color: #ea580c;
+	color: #9a3412;
 }
 
 .update-severity--moderate {
 	background: rgba(234, 179, 8, 0.12);
-	color: #ca8a04;
+	color: #854d0e;
 }
 
 .update-severity--low,
 .update-severity--unspecified {
 	background: rgba(100, 116, 139, 0.10);
-	color: #64748b;
+	color: #475569;
 }
 
 html[data-theme="dark"] .update-severity--critical  { background: rgba(239, 68, 68, 0.16);  color: #f87171; }
@@ -2168,7 +2164,7 @@ html[data-theme="dark"] .update-severity--unspecified { background: rgba(148, 16
 
 .update-result--succeeded {
 	background: rgba(22, 163, 74, 0.12);
-	color: #16a34a;
+	color: #166534;
 }
 
 .update-result--failed {
@@ -3011,6 +3007,13 @@ html .admin-shell .admin-qf--offline  { --qf: #64748b; }
 .pc-device--network { color: #15803d; background: rgba(22, 163, 74, 0.12); }
 .pc-device--printer { color: #be185d; background: rgba(219, 39, 119, 0.10); }
 
+html[data-theme="dark"] .pc-online--on      { color: #4ade80; }
+html[data-theme="dark"] .pc-online--unknown { color: #fbbf24; }
+html[data-theme="dark"] .pc-online--off,
+html[data-theme="dark"] .pc-online--na,
+html[data-theme="dark"] .pc-online--loading { color: var(--sso-ink-2); }
+html[data-theme="dark"] .pc-user .pi        { color: var(--sso-info); }
+html[data-theme="dark"] .pc-user__id        { color: var(--sso-ink-2); }
 html[data-theme="dark"] .pc-device--userpc  { color: #7dd3fc; }
 html[data-theme="dark"] .pc-device--laptop  { color: #5eead4; }
 html[data-theme="dark"] .pc-device--server  { color: #c4b5fd; background: rgba(167, 139, 250, 0.16); }
@@ -3027,7 +3030,7 @@ html[data-theme="dark"] .pc-device__detail  { color: var(--sso-ink-3); }
 	align-items: center;
 	gap: 6px;
 	font-size: 0.82rem;
-	color: var(--sso-ink-1, #1e293b);
+	color: var(--sso-ink);
 	min-width: 0;
 }
 .pc-user .pi { font-size: 0.72rem; color: #0284c7; }
@@ -3761,7 +3764,15 @@ html[data-theme="dark"] .sw-scope-tab { color: #94a3b8; }
 html[data-theme="dark"] .sw-scope-tab:hover,
 html[data-theme="dark"] .sw-scope-tab.is-active { color: #f1f5f9; }
 html[data-theme="dark"] .sw-scope-tab.is-active { background: #334155; box-shadow: none; }
-html[data-theme="dark"] .sw-count { background: rgba(241,245,249,0.10); }
+html[data-theme="dark"] .sw-count { background: rgba(241,245,249,0.10); color: var(--sso-ink); }
+html[data-theme="dark"] .admin-dialog .p-button.p-button-danger { border-color: #dc2626; background: #dc2626; color: #fff; }
+.admin-dialog .p-button.p-button-danger.p-button-outlined:not(:hover),
+html[data-theme="dark"] .admin-dialog .p-button.p-button-danger.p-button-outlined:not(:hover) {
+	border-color: var(--sso-danger);
+	background: transparent;
+	color: var(--sso-danger);
+}
+.admin-confirm-box .uninstall-question strong { display: inline; }
 html[data-theme="dark"] .sw-check,
 html[data-theme="dark"] .sw-summary,
 html[data-theme="dark"] .sw-sub,
