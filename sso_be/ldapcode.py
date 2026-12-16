@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 import uuid
@@ -4565,6 +4566,7 @@ _INSTALL_CODE_TEXT = {
     1601: "the Windows Installer service is not available",
     1602: "the installation was cancelled",
     1603: "fatal error inside the installer",
+    1605: "the product is not installed for this account",
     1618: "another installation is already running on the PC; try again later",
     1619: "the installer package could not be opened",
     1620: "the installer package is invalid or damaged",
@@ -4965,6 +4967,242 @@ try {
 
 @($results | Sort-Object { $_.name }) | ConvertTo-Json -Depth 5 -Compress
 """
+
+
+# ── Uninstall software from a user PC ─────────────────────────────────────
+
+# Decides how to remove one uninstall entry silently. Returns exe + args, or
+# an error when no silent method is known: running an unknown uninstaller
+# would open a window nobody can see and hang.
+_UNINSTALL_PLAN_PS = r"""
+function Get-UninstallPlan($p, [string]$keyName, [bool]$isUser, [string]$extra) {
+    $msiexec = "$env:WINDIR\System32\msiexec.exe"
+    $cmd = ([string]$p.UninstallString).Trim()
+    $quiet = ([string]$p.QuietUninstallString).Trim()
+    $guid = '\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}'
+    $msiArgs = if ($extra) { $extra } else { '/qn /norestart' }
+    if ($cmd -match 'msiexec(\.exe)?"?\s+(.*)$') {
+        $rest = $Matches[2]
+        if ($rest -match '/package' -and $rest -match '/uninstall') { return @{ exe = $msiexec; args = "$rest $msiArgs"; kind = 'MSI patch' } }
+        if ($rest -match $guid) { return @{ exe = $msiexec; args = "/x $($Matches[0]) $msiArgs"; kind = 'MSI' } }
+    }
+    if ($p.WindowsInstaller -eq 1 -and $keyName -match "^$guid$") { return @{ exe = $msiexec; args = "/x $keyName $msiArgs"; kind = 'MSI' } }
+
+    $split = {
+        param($line)
+        if ($line -match '^"([^"]+)"\s*(.*)$') { return @($Matches[1], $Matches[2]) }
+        if ($line -match '^(.+?\.exe)(?:\s+(.*))?$') { return @($Matches[1], [string]$Matches[2]) }
+    }
+    $parts = & $split $cmd
+    if (-not $parts) { $parts = & $split $quiet }
+    if (-not $parts) { return @{ error = 'This program has no uninstall command that can be run remotely.' } }
+    $exe = $parts[0]; $args0 = $parts[1]
+    if ($exe -notmatch '[\\/]') {
+        $full = Join-Path "$env:WINDIR\System32" $exe
+        if (Test-Path -LiteralPath $full) { $exe = $full }
+    }
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return @{ error = "Its uninstaller is missing from the PC: $exe" } }
+    if ($extra) { return @{ exe = $exe; args = "$args0 $extra".Trim(); kind = 'Custom switches' } }
+
+    $leaf = Split-Path $exe -Leaf
+    if ($leaf -match '^unins\d+\.exe$') { return @{ exe = $exe; args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'; kind = 'Inno Setup' } }
+    if ($leaf -eq 'OfficeClickToRun.exe') { return @{ exe = $exe; args = "$args0 DisplayLevel=False"; kind = 'Office' } }
+    if ($leaf -eq 'OneDriveSetup.exe') { return @{ exe = $exe; args = $args0; kind = 'OneDrive' } }  # already silent
+    if ($exe -like '*\AdODIS\V1\Installer.exe' -and $args0 -match '^-i uninstall ') { return @{ exe = $exe; args = ($args0 -replace '^-i uninstall ', '-i uninstall -q '); kind = 'Autodesk' } }
+    if ($exe -like '*\Microsoft Visual Studio\Installer\setup.exe' -and $args0 -match '^uninstall ') { return @{ exe = $exe; args = "$args0 --quiet --norestart"; kind = 'Visual Studio' } }
+    if ($args0 -match '--uninstall' -and $leaf -like '*setup.exe') { return @{ exe = $exe; args = "$args0 --force-uninstall"; kind = 'Chromium' } }
+
+    $text = ''
+    try {
+        $fs = [IO.File]::Open($exe, 'Open', 'Read', 'ReadWrite')
+        try {
+            $buf = New-Object byte[] ([math]::Min($fs.Length, 4MB))
+            $n = $fs.Read($buf, 0, $buf.Length)
+            $text = [Text.Encoding]::GetEncoding(28591).GetString($buf, 0, $n)
+        } finally { $fs.Dispose() }
+    } catch {}
+    if ($text.IndexOf('.wixburn', [StringComparison]::Ordinal) -ge 0) { return @{ exe = $exe; args = '/uninstall /quiet /norestart'; kind = 'WiX bundle' } }
+    if ($text.IndexOf('NullsoftInst', [StringComparison]::Ordinal) -ge 0 -or $text.IndexOf('Nullsoft.NSIS', [StringComparison]::Ordinal) -ge 0) {
+        return @{ exe = $exe; args = "$args0 /S".Trim(); kind = 'NSIS' }
+    }
+    if ($quiet) {
+        $q = & $split $quiet
+        if ($q) { return @{ exe = $q[0]; args = $q[1]; kind = 'Vendor silent command' } }
+    }
+    return @{ error = 'NEED_SWITCHES'; cmd = $cmd }
+}
+"""
+
+# Runs as SYSTEM on the PC. __SPEC__ is base64 JSON, so nothing sent by the
+# browser is ever parsed as PowerShell.
+_UNINSTALL_SCRIPT = _UNINSTALL_PLAN_PS + r"""
+$spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__SPEC__')) | ConvertFrom-Json
+$limit = [int]$spec.limit
+$r = [ordered]@{ state = 'error'; code = $null; note = $null; used = $null }
+function Send-Result { [PSCustomObject]$r | ConvertTo-Json -Compress; exit 0 }
+try {
+    if ($spec.package) {
+        $pkg = Get-AppxPackage -AllUsers | Where-Object { $_.PackageFullName -eq $spec.package } | Select-Object -First 1
+        if (-not $pkg) { $r.state = 'absent'; Send-Result }
+        if ($pkg.NonRemovable) { $r.note = 'Windows does not allow this app to be removed.'; Send-Result }
+        # otherwise new users of the PC would get the app again
+        Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $pkg.Name } |
+            ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue | Out-Null }
+        if (Get-AppxPackage -AllUsers | Where-Object { $_.PackageFullName -eq $spec.package }) {
+            Remove-AppxPackage -Package $spec.package -AllUsers -ErrorAction Stop
+        }
+        $left = Get-AppxPackage -AllUsers | Where-Object { $_.PackageFullName -eq $spec.package -and
+            @($_.PackageUserInformation | Where-Object { [string]$_.InstallState -eq 'Installed' }).Count }
+        if ($left) { $r.state = 'still' } else { $r.state = 'removed' }
+        Send-Result
+    }
+
+    $path = "Registry::$($spec.key)"
+    if (-not (Test-Path -LiteralPath $path)) { $r.state = 'absent'; Send-Result }
+    $p = Get-ItemProperty -LiteralPath $path
+    if ([string]$p.DisplayName -ne $spec.name) { $r.note = 'The software list is out of date. Reload it and try again.'; Send-Result }
+    if ($p.NoRemove -eq 1) { $r.note = 'The vendor has marked this program as not removable.'; Send-Result }
+    $isUser = $spec.key -match '^HKEY_USERS\\(S-1-5-21-[\d-]+)\\'
+    $sid = if ($isUser) { $Matches[1] }
+    $plan = Get-UninstallPlan $p (Split-Path $spec.key -Leaf) $isUser ([string]$spec.extra)
+    if ($plan.error) {
+        if ($plan.error -eq 'NEED_SWITCHES') { $r.state = 'need_switches'; $r.used = $plan.cmd } else { $r.note = $plan.error }
+        Send-Result
+    }
+    $r.used = "$($plan.kind): $($plan.args)"
+    $deadline = (Get-Date).AddSeconds($limit)
+
+    if ($isUser) {
+        # A user can edit these entries, so never run them with more rights
+        # than that user has.
+        $account = (New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value
+        $id = 'SSO_Uninstall_' + [guid]::NewGuid().ToString('N')
+        $a = @{ Execute = $plan.exe }
+        if ($plan.args) { $a.Argument = $plan.args }
+        $action = New-ScheduledTaskAction @a
+        $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds ($limit + 60))
+        Register-ScheduledTask -TaskName $id -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+        try {
+            Start-ScheduledTask -TaskName $id -ErrorAction Stop
+            $started = Get-Date
+            do {
+                Start-Sleep -Seconds 2
+                $res = (Get-ScheduledTaskInfo -TaskName $id).LastTaskResult
+                $waiting = $res -eq 267009 -or $res -eq 267011 -or (Get-ScheduledTask -TaskName $id).State -eq 'Running'
+                if ($res -eq 267011 -and ((Get-Date) - $started).TotalSeconds -gt 60) { $r.note = "$account must be signed in to the PC to remove this program."; break }
+            } while ($waiting -and (Get-Date) -lt $deadline)
+            if ($r.note) { Send-Result }
+            if ($waiting) { Stop-ScheduledTask -TaskName $id -ErrorAction SilentlyContinue; $r.state = 'timeout'; Send-Result }
+            $r.code = [int64]$res
+        } finally { Unregister-ScheduledTask -TaskName $id -Confirm:$false -ErrorAction SilentlyContinue }
+    } else {
+        $a = @{ FilePath = $plan.exe; PassThru = $true; ErrorAction = 'Stop' }
+        if ($plan.args) { $a.ArgumentList = $plan.args }
+        $proc = Start-Process @a
+        [void]$proc.Handle   # without this ExitCode is empty
+        if (-not $proc.WaitForExit($limit * 1000)) {
+            & "$env:WINDIR\System32\taskkill.exe" /PID $proc.Id /T /F | Out-Null
+            $r.state = 'timeout'; Send-Result
+        }
+        $r.code = $proc.ExitCode
+    }
+    # Many uninstallers hand over to a copy of themselves and exit at once, so
+    # only the entry disappearing proves the program is gone.
+    $grace = if ($plan.kind -like 'MSI*') { 5 } else { 120 }
+    $until = (Get-Date).AddSeconds($grace)
+    while ((Test-Path -LiteralPath $path) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
+    $r.state = if (Test-Path -LiteralPath $path) { 'still' } else { 'removed' }
+} catch { $r.state = 'error'; $r.note = "$_" }
+Send-Result
+"""
+
+_UNINSTALL_KEY_RE = re.compile(
+    r"(HKEY_LOCAL_MACHINE|HKEY_USERS\\S-1-5-21-[\d-]+)\\SOFTWARE\\(WOW6432Node\\)?"
+    r"Microsoft\\Windows\\CurrentVersion\\Uninstall\\[^\\\r\n]{1,255}", re.IGNORECASE)
+_APPX_NAME_RE = re.compile(r"[A-Za-z0-9.\-_~]{3,255}")
+
+
+def _uninstall_on_pc(hostname: str, name: str, key: str = "", package: str = "",
+                     extra: str = "", limit: int = _INSTALL_TIMEOUT):
+    """Remove one program from a PC. Returns (ok, message, needs_switches)."""
+    import base64
+    short = _short_hostname(hostname)
+    spec = {"name": name, "key": key, "package": package, "extra": extra, "limit": int(limit)}
+    blob = base64.b64encode(_json.dumps(spec).encode("utf-8")).decode("ascii")
+    ok, stdout, stderr = _execute_remote_as_system(
+        hostname, _UNINSTALL_SCRIPT.replace("__SPEC__", blob), timeout=limit + 300)
+    if not ok:
+        return False, f"Could not run the uninstaller on {short}: {stderr or stdout}", False
+    try:
+        info = _json.loads(stdout[stdout.index("{"):])
+    except ValueError:
+        return False, f"No result came back from {short}. Reload the software list to see whether it was removed.", False
+
+    state, code, used = info.get("state"), info.get("code"), info.get("used") or ""
+    if state == "removed":
+        return True, (f"'{name}' was removed from {short}"
+                      + (" (a restart is needed to finish)" if code in (3010, 1641) else "")), False
+    if state == "absent":
+        return True, f"'{name}' is no longer installed on {short}", False
+    if state == "need_switches":
+        return False, (f"No silent way to remove '{name}' is known, so nothing was run. Enter the vendor's silent "
+                       f"uninstall switches and try again. Its uninstall command is: {used}"), True
+    if state == "timeout":
+        return False, (f"The uninstaller was still running after {limit // 60} minutes and was stopped. It is "
+                       f"probably waiting for input. Used {used}"), True
+    if state == "still":
+        if code in (3010, 1641):
+            return True, f"'{name}' will be removed from {short} when it is restarted", False
+        text = _INSTALL_CODE_TEXT.get(code)
+        detail = f"exit code {code}{f' ({text})' if text else ''}. Used {used}" if code is not None else "no error was reported"
+        return False, (f"'{name}' is still installed on {short}: {detail}. The program may be open, "
+                       f"or protected by its own password."), True
+    return False, f"'{name}' was not removed: {info.get('note') or 'unknown error'}", False
+
+
+@app.route("/admin/computers/<computer_id>/uninstall-software", methods=["POST"])
+@_require_it_admin
+@_background_job
+def admin_computer_uninstall_software(computer_id):
+    """Silently uninstall one program from a user PC.
+
+    Body (JSON), taken from the installed-software list:
+        name        : str — program name
+        registryKey : str — its uninstall registry key, or
+        package     : str — full package name of a Store app
+        silent_args : str — vendor's silent switches (optional)
+
+    Refused for any machine outside the user-PC IP range.
+    """
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    key = str(body.get("registryKey") or "")
+    package = str(body.get("package") or "").strip()
+    extra = " ".join(str(body.get("silent_args") or "").split())
+    if not name or bool(key) == bool(package):
+        return json_error("name and either registryKey or package are required", 400)
+    if key and not _UNINSTALL_KEY_RE.fullmatch(key):
+        return json_error("That is not a valid uninstall entry", 400)
+    if package and not _APPX_NAME_RE.fullmatch(package):
+        return json_error("That is not a valid Store app", 400)
+
+    hostname = _resolve_dns_for_computer(computer_id)
+    if not hostname:
+        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
+    ip = _resolve_ip(hostname)
+    if not _is_user_pc_ip(ip):
+        return json_error(f"Software can only be uninstalled from user PCs ({_USER_PC_IP_MIN} – {_USER_PC_IP_MAX}). "
+                          f"{_short_hostname(hostname)} is {ip or 'not in DNS'}.", 403)
+
+    admin_user = request.sso_user.get("User", "?")
+    logger.info("Software uninstall START: %r on %s (%s) by %s", name, computer_id, ip, admin_user)
+    ok, message, needs_switches = _uninstall_on_pc(hostname, name, key, package, extra)
+    logger.log(logging.INFO if ok else logging.ERROR, "Software uninstall %s: %r on %s (%s) by %s: %s",
+               "SUCCESS" if ok else "FAILED", name, computer_id, ip, admin_user, message)
+    if not ok:
+        return jsonify({"error": message, "needs_switches": needs_switches}), 500
+    return jsonify({"message": message, "hostname": hostname})
 
 
 # ── Windows Update Scan & Install ─────────────────────────────────────────

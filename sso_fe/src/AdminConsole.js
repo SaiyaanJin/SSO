@@ -183,6 +183,14 @@ export default function AdminConsole() {
 	const [installedSwShowSystem, setInstalledSwShowSystem] = useState(false);
 	const [installedSwExpanded,   setInstalledSwExpanded]   = useState(null);
 	const [installedSwExporting,  setInstalledSwExporting]  = useState("");
+	const installedSwPcRef = useRef(null); // PC whose list is on screen
+
+	// Uninstall one program from the PC shown in the Installed Software dialog
+	const [uninstallItem,         setUninstallItem]         = useState(null);   // { computer, program }
+	const [uninstallArgs,         setUninstallArgs]         = useState("");
+	const [uninstallError,        setUninstallError]        = useState("");
+	const [uninstallNeedsArgs,    setUninstallNeedsArgs]    = useState(false);
+	const [uninstalling,          setUninstalling]          = useState(false);
 
 	// Update History Dialog
 	const [updateHistoryDialog,   setUpdateHistoryDialog]   = useState(false);
@@ -1015,18 +1023,28 @@ export default function AdminConsole() {
 	};
 
 	// ── View Installed Software ─────────────────────────────────────────
-	const openInstalledSoftwareDialog = async (computer) => {
+	const openInstalledSoftwareDialog = (computer) => {
+		installedSwPcRef.current = computer.Emp_id;
 		setInstalledSwTarget(computer);
 		setInstalledSwList([]);
 		setInstalledSwError("");
 		setInstalledSwSearch("");
 		setInstalledSwScope("All");
 		setInstalledSwShowSystem(false);
-		setInstalledSwExpanded(null);
-		setInstalledSwLoading(true);
 		setInstalledSwDialog(true);
+		loadInstalledSoftware(computer);
+	};
+
+	// Reads the list again, keeping the dialog's search and filters. Answers for
+	// a PC that is no longer on screen are ignored.
+	const loadInstalledSoftware = async (computer) => {
+		const current = () => installedSwPcRef.current === computer.Emp_id;
+		setInstalledSwExpanded(null);
+		setInstalledSwError("");
+		setInstalledSwLoading(true);
 		try {
 			const res = await axios.get(`${API_BASE}/admin/computers/${computer.Emp_id}/installed-software`, getHeaders());
+			if (!current()) return;
 			setInstalledSwList(Array.isArray(res.data) ? res.data.map((s, i) => ({
 				...s,
 				_key: i,
@@ -1034,11 +1052,40 @@ export default function AdminConsole() {
 				autoruns: Array.isArray(s.autoruns) ? s.autoruns : [],
 			})) : []);
 		} catch (err) {
+			if (!current()) return;
 			const msg = err.response?.data?.error || err.message;
 			setInstalledSwError(msg);
 			toast("error", "Query Failed", msg);
 		} finally {
-			setInstalledSwLoading(false);
+			if (current()) setInstalledSwLoading(false);
+		}
+	};
+
+	const openUninstallDialog = (program) => {
+		setUninstallItem({ computer: installedSwTarget, program });
+		setUninstallArgs("");
+		setUninstallError("");
+		setUninstallNeedsArgs(false);
+	};
+
+	const handleUninstallSoftware = async () => {
+		const { computer, program } = uninstallItem;
+		setUninstalling(true);
+		setUninstallError("");
+		try {
+			const data = await runRemoteJob(`/admin/computers/${computer.Emp_id}/uninstall-software`, {
+				name: program.name,
+				...(program.scope === "Store" ? { package: program.productCode } : { registryKey: program.registryKey }),
+				silent_args: uninstallArgs,
+			});
+			toast("success", "Software Uninstalled", data.message);
+			setUninstallItem(null);
+			if (installedSwPcRef.current === computer.Emp_id) loadInstalledSoftware(computer);
+		} catch (err) {
+			setUninstallError(err.response?.data?.error || err.message);
+			setUninstallNeedsArgs(!!err.response?.data?.needs_switches);
+		} finally {
+			setUninstalling(false);
 		}
 	};
 
@@ -3164,7 +3211,7 @@ export default function AdminConsole() {
 						</span>
 					</div>
 				}
-				modal className="admin-dialog sw-dialog" onHide={() => setInstalledSwDialog(false)}
+				modal className="admin-dialog sw-dialog" onHide={() => { installedSwPcRef.current = null; setInstalledSwDialog(false); }}
 			>
 				{installedSwLoading && (
 					<div style={{ textAlign: "center", padding: "60px 0" }}>
@@ -3291,6 +3338,17 @@ export default function AdminConsole() {
 								<Column field="sizeMB" header="Size" sortable style={{ minWidth: "6rem", textAlign: "right" }}
 									body={(s) => s.sizeMB ? (s.sizeMB >= 1024 ? `${(s.sizeMB / 1024).toFixed(1)} GB` : `${s.sizeMB} MB`) : "—"}
 								/>
+								{isUserPcIp(installedSwTarget?.IP) && (
+									<Column header="Actions" align="center" frozen alignFrozen="right" style={{ minWidth: "8.5rem" }}
+										body={(s) => (
+											<Button label="Uninstall" icon="pi pi-trash" className="p-button-outlined p-button-danger p-button-sm"
+												disabled={!s.canRemove || uninstalling}
+												aria-label={`Uninstall ${s.name}`}
+												title={s.canRemove ? `Uninstall ${s.name}` : "The vendor has marked this program as not removable"}
+												onClick={() => openUninstallDialog(s)} />
+										)}
+									/>
+								)}
 							</DataTable>
 							<p className="sw-footnote">
 								Per-user programs are listed only for users signed in to the PC when it was queried. “Installed by” comes from the Windows Installer log, so it is known only for MSI installs still in that log.
@@ -3299,8 +3357,63 @@ export default function AdminConsole() {
 					);
 				})()}
 				<div className="admin-dialog-footer">
-					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setInstalledSwDialog(false)} />
+					<Button label="Close" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => { installedSwPcRef.current = null; setInstalledSwDialog(false); }} />
 				</div>
+			</Dialog>
+
+			{/* ── Uninstall Software Dialog ────────────────────────── */}
+			<Dialog
+				visible={!!uninstallItem}
+				style={{ width: "560px" }}
+				header={
+					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(220,38,38,0.3)", fontSize: "1.2rem" }}>
+							<i className="pi pi-trash" style={{ color: "#fff" }} />
+						</span>
+						<span style={{ color: "#fff", fontWeight: 900 }}>Uninstall Software</span>
+					</div>
+				}
+				modal className="admin-dialog" closable={!uninstalling} closeOnEscape={!uninstalling}
+				onHide={() => setUninstallItem(null)}
+			>
+				{uninstallItem && (
+					<>
+						<div className="admin-confirm-box" style={{ background: "rgba(220,38,38,0.05)", borderColor: "rgba(220,38,38,0.18)", marginBottom: "1.25rem" }}>
+							<i className="pi pi-exclamation-triangle" style={{ fontSize: "1.3rem", color: "#dc2626" }} />
+							<div style={{ fontSize: "0.88rem", wordBreak: "break-word" }}>
+								Uninstall <strong>{uninstallItem.program.name}</strong>
+								{uninstallItem.program.version && ` (version ${uninstallItem.program.version})`} from <strong>{uninstallItem.computer.Name?.replace(/\$$/, "")}</strong>?
+								<div style={{ marginTop: 6, color: "#64748b", fontSize: "0.82rem" }}>
+									{uninstallItem.program.scope === "User"
+										? `It is removed for ${uninstallItem.program.account} only, who must stay signed in.`
+										: "It is removed for everyone who uses this PC."}
+									{" "}The user is not asked first and may lose unsaved work if the program is open.
+								</div>
+								{uninstallItem.program.systemComponent && (
+									<div style={{ marginTop: 6, color: "#b45309", fontSize: "0.82rem", fontWeight: 700 }}>
+										This is a hidden component. Other programs may stop working without it.
+									</div>
+								)}
+							</div>
+						</div>
+						{uninstallError && (
+							<div role="alert" style={{ color: "#b91c1c", fontSize: "0.84rem", marginBottom: "1rem", wordBreak: "break-word" }}>{uninstallError}</div>
+						)}
+						{uninstallNeedsArgs && uninstallItem.program.scope !== "Store" && (
+							<div className="admin-field">
+								<label htmlFor="uninstall-args">Silent Uninstall Switches <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.78rem" }}>(from the vendor — added to the uninstall command)</span></label>
+								<InputText id="uninstall-args" value={uninstallArgs} onChange={e => setUninstallArgs(e.target.value)} placeholder="e.g. /S or /quiet /norestart" disabled={uninstalling} />
+							</div>
+						)}
+						{uninstalling && (
+							<p style={{ color: "#64748b", fontSize: "0.84rem" }}>Uninstalling. This can take several minutes; keep this page open to see the result.</p>
+						)}
+						<div className="admin-dialog-footer">
+							<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setUninstallItem(null)} disabled={uninstalling} />
+							<Button label={uninstalling ? "Uninstalling..." : uninstallError ? "Try Again" : "Uninstall"} icon="pi pi-trash" className="p-button-danger" onClick={handleUninstallSoftware} loading={uninstalling} />
+						</div>
+					</>
+				)}
 			</Dialog>
 
 			{/* ── Update History Dialog ────────────────────────────── */}
