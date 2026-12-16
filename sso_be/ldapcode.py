@@ -13,7 +13,7 @@ from exchangelib import Account, Configuration, Credentials, DELEGATE, Message, 
 
 import jwt
 import ldap
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, copy_current_request_context, jsonify, request
 from flask_cors import CORS
 from ldap.filter import escape_filter_chars
 from mail_config import send_mail
@@ -3697,6 +3697,8 @@ def _require_it_admin(fn):
             return json_error("Missing token", 401)
         try:
             decoded = decode_login_token(token_val)
+        except jwt.ExpiredSignatureError:
+            return json_error("Your session has expired. Please sign in again.", 401)
         except Exception:
             return json_error("Bad token", 401)
         if not decoded.get("Login"):
@@ -3706,6 +3708,60 @@ def _require_it_admin(fn):
         request.sso_user = decoded
         return fn(*args, **kwargs)
     return wrapper
+
+
+# ── Background jobs for long remote operations ────────────────────────────
+# Installs and update scans can run far longer than a browser or the gateway
+# keeps one request open. With ?async=1 the view runs in a thread and the
+# client polls /admin/jobs/<id>. In memory only: a backend restart drops them.
+_remote_jobs = {}
+_remote_jobs_lock = threading.Lock()
+_REMOTE_JOB_KEEP_SECONDS = 3600
+
+
+def _background_job(fn):
+    """Run the view in a thread when called with ?async=1. Place it below
+    @_require_it_admin so the caller is already authorised."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if request.args.get("async") != "1":
+            return fn(*args, **kwargs)
+        request.get_json(silent=True)  # cache the body before this request ends
+        job_id = uuid.uuid4().hex
+        job = {"user": request.sso_user.get("User"), "status": "running", "finished": None}
+        with _remote_jobs_lock:
+            for old in [k for k, j in _remote_jobs.items()
+                        if j["finished"] and time.time() - j["finished"] > _REMOTE_JOB_KEEP_SECONDS]:
+                del _remote_jobs[old]
+            _remote_jobs[job_id] = job
+
+        @copy_current_request_context
+        def run():
+            try:
+                resp = app.make_response(fn(*args, **kwargs))
+                code, result = resp.status_code, resp.get_json(silent=True)
+            except Exception as exc:
+                logger.exception("Background job %s failed", fn.__name__)
+                code, result = 500, {"error": f"Unexpected error: {exc}"}
+            job.update(http_status=code, result=result, finished=time.time(), status="done")
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify({"job_id": job_id}), 202
+    return wrapper
+
+
+@app.route("/admin/jobs/<job_id>", methods=["GET"])
+@_require_it_admin
+def admin_job_status(job_id):
+    """State of a background job started by the same admin."""
+    with _remote_jobs_lock:
+        job = _remote_jobs.get(job_id)
+    if not job or job["user"] != request.sso_user.get("User"):
+        return json_error("This operation is no longer tracked (the server may have restarted). "
+                          "Check the PC before trying again.", 404)
+    if job["status"] != "done":
+        return jsonify({"status": "running"})
+    return jsonify({"status": "done", "http_status": job["http_status"], "result": job["result"]})
 
 
 def _resolve_dns_for_computer(computer_id: str) -> str:
@@ -3800,6 +3856,47 @@ def admin_computers_ip_addresses():
     return jsonify({"computers": computers, "resolved_at": now_utc().isoformat()})
 
 
+@app.route("/admin/printers", methods=["GET"])
+@_require_it_admin
+def admin_printers():
+    """Shared printers published in Active Directory. Read-only: neither the
+    printers nor their print server are contacted."""
+    conn = None
+    try:
+        conn = admin_ldap_connection()
+        result = conn.search_s(
+            settings.ldap_base_dn,
+            ldap.SCOPE_SUBTREE,
+            "(objectClass=printQueue)",
+            ["printerName", "driverName", "portName", "serverName", "uNCName",
+             "location", "printDuplexSupported"],
+        )
+    except Exception as exc:
+        logger.error("admin_printers: LDAP query failed: %s", exc)
+        return json_error("Failed to query printers from Active Directory", 500)
+    finally:
+        if conn:
+            try:
+                conn.unbind_s()
+            except Exception:
+                pass
+
+    printers = [
+        {
+            "Name":     first_attr(attrs, "printerName", ""),
+            "Driver":   first_attr(attrs, "driverName", ""),
+            "Port":     first_attr(attrs, "portName", ""),
+            "Server":   first_attr(attrs, "serverName", ""),
+            "Share":    first_attr(attrs, "uNCName", ""),
+            "Location": first_attr(attrs, "location", ""),
+            "Duplex":   first_attr(attrs, "printDuplexSupported", "") == "TRUE",
+        }
+        for dn, attrs in (result or []) if dn
+    ]
+    printers.sort(key=lambda p: p["Name"].lower())
+    return jsonify({"printers": printers})
+
+
 # ── Live online / logged-on user status (user PCs only) ───────────────────
 import ipaddress as _ipaddress
 
@@ -3836,7 +3933,9 @@ def _save_status(data):
         logger.warning("Could not persist computer status: %s", exc)
 
 _LOGGED_ON_SCRIPT = r"""
-$console = (Get-CimInstance Win32_ComputerSystem).UserName
+$cs = Get-CimInstance Win32_ComputerSystem
+$console = $cs.UserName
+$chassis = @((Get-CimInstance Win32_SystemEnclosure -ErrorAction SilentlyContinue).ChassisTypes | Where-Object { $_ } | ForEach-Object { [int]$_ })
 $active = @()
 $q = @(& "$env:WINDIR\System32\quser.exe" 2>$null)
 if ($q.Count -gt 1) {
@@ -3848,7 +3947,7 @@ if ($q.Count -gt 1) {
         }
     }
 }
-[PSCustomObject]@{ console = $console; active = @($active) } | ConvertTo-Json -Compress
+[PSCustomObject]@{ console = $console; active = @($active); maker = $cs.Manufacturer; model = $cs.Model; chassis = $chassis } | ConvertTo-Json -Compress
 """
 
 
@@ -3885,7 +3984,7 @@ def _ping(ip: str, timeout_ms: int = 1000) -> bool:
 def _probe_computer_status(sam: str, dns_hostname: str) -> dict:
     """Online + logged-on user for one computer. Never contacts IPs outside
     the user-PC range."""
-    entry = {"Emp_id": sam, "IP": None, "Monitored": False, "Online": None, "User": None, "Error": None}
+    entry = {"Emp_id": sam, "IP": None, "Monitored": False, "Online": None, "User": None, "Error": None, "Hardware": None}
     ip = _resolve_ip(dns_hostname)
     entry["IP"] = ip
     if not ip:
@@ -3916,6 +4015,12 @@ def _probe_computer_status(sam: str, dns_hostname: str) -> dict:
     except (ValueError, _json.JSONDecodeError):
         entry["Error"] = "Could not query user"
         return entry
+    chassis = data.get("chassis") or []
+    entry["Hardware"] = {
+        "Manufacturer": (data.get("maker") or "").strip(),
+        "Model": (data.get("model") or "").strip(),
+        "Chassis": chassis if isinstance(chassis, list) else [chassis],
+    }
     active = data.get("active") or []
     if isinstance(active, str):
         active = [active]
@@ -3965,6 +4070,12 @@ def admin_computers_status():
 
         with ThreadPoolExecutor(max_workers=32) as pool:
             computers = list(pool.map(lambda t: _probe_computer_status(*t), targets))
+
+        # Hardware does not change: keep the last known details of PCs that are
+        # switched off or did not answer this time
+        known = {c["Emp_id"]: c.get("Hardware") for c in (_load_saved_status() or {}).get("computers", [])}
+        for c in computers:
+            c["Hardware"] = c["Hardware"] or known.get(c["Emp_id"])
 
         data = {"computers": computers, "checked_at": now_utc().isoformat()}
         _save_status(data)
@@ -4100,7 +4211,10 @@ def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
     if not short:
         return False, "", "No hostname provided"
 
+    timed_out = False
+    op_timeout = 10 if timeout <= 30 else 20
     try:
+        from pypsrp.complex_objects import PSInvocationState
         from pypsrp.powershell import PowerShell, RunspacePool
         from pypsrp.wsman import WSMan
 
@@ -4120,13 +4234,29 @@ def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
             ssl=False,
             port=5985,
             connection_timeout=15,
-            read_timeout=timeout,
+            # A healthy PC answers at least every `operation_timeout` seconds
+            # even while a script is still running. The read timeout must stay
+            # longer than that: giving up early and asking again makes WinRM
+            # fail with error 1359.
+            operation_timeout=op_timeout,
+            read_timeout=op_timeout + 10,
             cert_validation=False,
         ) as wsman:
             with RunspacePool(wsman) as pool:
                 ps = PowerShell(pool)
                 ps.add_script(_PS_PATH_FIX + script)
-                ps.invoke()
+                deadline = time.monotonic() + timeout
+                ps.begin_invoke()
+                while ps.state == PSInvocationState.RUNNING:
+                    if time.monotonic() > deadline:
+                        timed_out = True
+                        try:
+                            ps.stop()
+                        except Exception as exc:
+                            logger.warning("Could not stop the script on %s: %s", short, exc)
+                        return False, "", f"Timed out after {timeout}s on {short}"
+                    remaining = int(deadline - time.monotonic()) + 1
+                    ps.poll_invoke(timeout=max(1, min(op_timeout, remaining)))
 
                 stdout = "\n".join([str(o) for o in ps.output]) if ps.output else ""
                 stderr = "\n".join([str(e) for e in ps.streams.error]) if ps.streams.error else ""
@@ -4135,6 +4265,8 @@ def _run_ps_remote(hostname: str, script: str, timeout: int = 300):
                 return (not had_errors), stdout.strip(), stderr.strip()
 
     except Exception as exc:
+        if timed_out:  # closing a stopped session can itself raise
+            return False, "", f"Timed out after {timeout}s on {short}"
         logger.error("PSRP execution failed on %s: %s", short, exc)
         return False, "", str(exc)
 
@@ -4217,6 +4349,15 @@ def _execute_remote(hostname: str, script: str, timeout: int = 300):
         return _run_ps_remote_subprocess(hostname, script, timeout)
 
 
+# Stops the PC going to sleep for as long as the calling process runs.
+_PS_KEEP_AWAKE = r"""
+try {
+    $k32 = Add-Type -Name Power -Namespace SSO -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
+    [void]$k32::SetThreadExecutionState([uint32]2147483649)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+} catch {}
+"""
+
+
 def _execute_remote_as_system(hostname: str, script: str, timeout: int = 1800):
     """Run `script` on the target as NT AUTHORITY\\SYSTEM via a one-shot
     scheduled task, wait for it, and return its output.
@@ -4233,7 +4374,7 @@ def _execute_remote_as_system(hostname: str, script: str, timeout: int = 1800):
     wrapper = f"""
 $ErrorActionPreference = 'Stop'
 $inner = @'
-{_PS_PATH_FIX}{script}
+{_PS_PATH_FIX}{_PS_KEEP_AWAKE}{script}
 '@
 $id   = 'SSO_Remote_' + [guid]::NewGuid().ToString('N')
 $dir  = Join-Path $env:WINDIR 'Temp'
@@ -4418,8 +4559,109 @@ def admin_software_delete(filename):
 
 # ── Remote Software Installation ──────────────────────────────────────────
 
+_INSTALL_TIMEOUT = 1200  # seconds an installer may run before it is stopped
+_INSTALL_OK_CODES = {0, 3010, 1641, 2359302}
+_INSTALL_CODE_TEXT = {
+    1601: "the Windows Installer service is not available",
+    1602: "the installation was cancelled",
+    1603: "fatal error inside the installer",
+    1618: "another installation is already running on the PC; try again later",
+    1619: "the installer package could not be opened",
+    1620: "the installer package is invalid or damaged",
+    1625: "installation is blocked by policy on the PC",
+    1633: "the package does not support this type of PC (32/64-bit)",
+    1638: "another version of this product is already installed",
+}
+
+
+def _default_silent_args(path: str) -> str:
+    """Silent switches for an installer, from its type. EXE setup builders each
+    use different switches; a wrong one opens an invisible window and hangs."""
+    import mmap
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".msi", ".msp"):
+        return "/qn /norestart"
+    if ext == ".msu":
+        return "/quiet /norestart"
+    if os.path.getsize(path) == 0:
+        return "/S"
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        if m.find(b".wixburn") >= 0:
+            return "/quiet /norestart"
+        if m.find(b"Inno Setup") >= 0:
+            return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"
+        if m.find(b"NullsoftInst") >= 0:
+            return "/S"
+        if m.find(b"InstallShield") >= 0:
+            return '/s /v"/qn /norestart"'
+    return "/S"
+
+
+def _install_on_pc(hostname: str, src_path: str, safe_name: str, silent_args: str = "",
+                   limit: int = _INSTALL_TIMEOUT):
+    """Copy an installer to one PC and run it silently as SYSTEM, stopping it
+    after `limit` seconds. Returns (ok, message)."""
+    short = _short_hostname(hostname)
+    reason = _winrm_preflight(hostname)
+    if reason:
+        return False, reason
+    args = " ".join(silent_args.split()) or _default_silent_args(src_path)
+    ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
+    if not ok:
+        return False, copy_err
+    logger.info("Copied installer %s to %s, running with: %s", safe_name, short, args)
+
+    remote = f"C:\\Temp\\{safe_name}"
+    ext = os.path.splitext(safe_name)[1].lower()
+    runner = {
+        ".msi": ("$env:WINDIR\\System32\\msiexec.exe", f'/i "{remote}" {args}'),
+        ".msp": ("$env:WINDIR\\System32\\msiexec.exe", f'/p "{remote}" {args}'),
+        ".msu": ("$env:WINDIR\\System32\\wusa.exe", f'"{remote}" {args}'),
+    }.get(ext, (remote, args))
+    arg_literal = runner[1].replace("'", "''")
+    script = f"""
+$file = '{remote}'
+$code = $null; $note = $null
+try {{
+    Unblock-File -LiteralPath $file -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath "{runner[0]}" -ArgumentList '{arg_literal}' -PassThru -ErrorAction Stop
+    [void]$p.Handle   # without this ExitCode is empty
+    if ($p.WaitForExit({int(limit)} * 1000)) {{ $code = $p.ExitCode }}
+    else {{
+        & "$env:WINDIR\\System32\\taskkill.exe" /PID $p.Id /T /F | Out-Null
+        $note = 'timeout'
+    }}
+}} catch {{ $note = "$_" }}
+Start-Sleep -Seconds 1
+Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+[PSCustomObject]@{{ code = $code; note = $note }} | ConvertTo-Json -Compress
+exit 0
+"""
+    ok, stdout, stderr = _execute_remote_as_system(hostname, script, timeout=limit + 120)
+    if not ok:
+        return False, f"Could not run the installer on {short}: {stderr or stdout}"
+    try:
+        info = _json.loads(stdout[stdout.index("{"):])
+    except ValueError:
+        return False, f"No result came back from the installer on {short}. Check the PC."
+    if info.get("note") == "timeout":
+        return False, (f"The installer was still running after {limit // 60} minutes and was stopped. It is "
+                       f"probably waiting for input: enter the vendor's silent switches (used: {args}).")
+    if info.get("note"):
+        return False, f"The installer could not be started: {info['note']}"
+    code = info.get("code")
+    if code in _INSTALL_OK_CODES:
+        if code == 2359302:
+            return True, f"'{safe_name}' was already installed on {short}"
+        return True, (f"'{safe_name}' installed successfully on {short}"
+                      + (" (a restart is needed to finish)" if code in (3010, 1641) else ""))
+    text = _INSTALL_CODE_TEXT.get(code)
+    return False, f"The installer failed with exit code {code}{f' ({text})' if text else ''}. Switches used: {args}"
+
+
 @app.route("/admin/computers/<computer_id>/install-software", methods=["POST"])
 @_require_it_admin
+@_background_job
 def admin_computer_install_software(computer_id):
     """Install software on a single remote computer.
 
@@ -4439,75 +4681,25 @@ def admin_computer_install_software(computer_id):
     if not os.path.isfile(src_path):
         return json_error(f"Installer '{safe_name}' not found in repository", 404)
 
-    ext = os.path.splitext(safe_name)[1].lower()
-    installer_type = "msi" if ext == ".msi" else "exe"
-
     # Resolve target hostname
     hostname = _resolve_dns_for_computer(computer_id)
     if not hostname:
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
-    short = _short_hostname(hostname)
-
-    # Step 0: Fail fast with a clear reason if the PC is unreachable
-    reason = _winrm_preflight(hostname)
-    if reason:
-        return json_error(reason, 503)
-
-    # Step 1: Copy installer to target via admin share (as the domain admin account)
-    remote_installer = f"C:\\Temp\\{safe_name}"
-    ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
-    if not ok:
-        logger.error("Installer copy failed for %s: %s", short, copy_err)
-        return json_error(copy_err, 500)
-    logger.info("Copied installer %s to %s", safe_name, short)
-
-    # Step 2: Execute silent install remotely
-    if installer_type == "msi":
-        args = silent_args if silent_args else "/qn /norestart"
-        ps_script = (
-            f'$proc = Start-Process -FilePath "$env:WINDIR\\System32\\msiexec.exe" '
-            f'-ArgumentList "/i `"{remote_installer}`" {args}" '
-            f'-Wait -PassThru -NoNewWindow; '
-            f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
-            f'{{ Write-Output "SUCCESS:exit_code=$($proc.ExitCode)" }} '
-            f'else {{ Write-Error "FAILED:exit_code=$($proc.ExitCode)"; exit $proc.ExitCode }}'
-        )
-    else:
-        args = silent_args if silent_args else "/S"
-        ps_script = (
-            f'$proc = Start-Process -FilePath "{remote_installer}" '
-            f'-ArgumentList "{args}" '
-            f'-Wait -PassThru -NoNewWindow; '
-            f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
-            f'{{ Write-Output "SUCCESS:exit_code=$($proc.ExitCode)" }} '
-            f'else {{ Write-Error "FAILED:exit_code=$($proc.ExitCode)"; exit $proc.ExitCode }}'
-        )
-
-    # Clean up after install
-    ps_script += f'; Remove-Item -Path "{remote_installer}" -Force -ErrorAction SilentlyContinue'
-
-    success, stdout, stderr = _execute_remote(hostname, ps_script, timeout=600)
-
+    ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
     admin_user = request.sso_user.get("User", "?")
-    if success:
-        logger.info("Software install SUCCESS: %s on %s (%s) by %s",
-                     safe_name, computer_id, hostname, admin_user)
-        return jsonify({
-            "message": f"'{safe_name}' installed successfully on {short}",
-            "hostname": hostname,
-            "output": stdout,
-        })
-    else:
-        logger.error("Software install FAILED: %s on %s (%s): %s | %s",
-                      safe_name, computer_id, hostname, stderr, stdout)
-        return json_error(
-            f"Installation failed on {short}: {stderr or stdout}", 500
-        )
+    if not ok:
+        logger.error("Software install FAILED: %s on %s (%s) by %s: %s",
+                     safe_name, computer_id, hostname, admin_user, message)
+        return json_error(message, 500)
+    logger.info("Software install SUCCESS: %s on %s (%s) by %s",
+                safe_name, computer_id, hostname, admin_user)
+    return jsonify({"message": message, "hostname": hostname})
 
 
 @app.route("/admin/computers/bulk-install", methods=["POST"])
 @_require_it_admin
+@_background_job
 def admin_computers_bulk_install():
     """Install software on multiple computers.
 
@@ -4531,8 +4723,6 @@ def admin_computers_bulk_install():
     if not os.path.isfile(src_path):
         return json_error(f"Installer '{safe_name}' not found in repository", 404)
 
-    ext = os.path.splitext(safe_name)[1].lower()
-    installer_type = "msi" if ext == ".msi" else "exe"
     admin_user = request.sso_user.get("User", "?")
 
     success_ids = []
@@ -4544,50 +4734,13 @@ def admin_computers_bulk_install():
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
             continue
 
-        short = _short_hostname(hostname)
-
-        reason = _winrm_preflight(hostname)
-        if reason:
-            failed_list.append({"id": cid, "error": reason})
-            continue
-
-        # Copy installer (as the domain admin account)
-        remote_installer = f"C:\\Temp\\{safe_name}"
-        ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
-        if not ok:
-            failed_list.append({"id": cid, "error": copy_err})
-            continue
-
-        # Build install script
-        if installer_type == "msi":
-            args = silent_args if silent_args else "/qn /norestart"
-            ps_script = (
-                f'$proc = Start-Process -FilePath "$env:WINDIR\\System32\\msiexec.exe" '
-                f'-ArgumentList "/i `"{remote_installer}`" {args}" '
-                f'-Wait -PassThru -NoNewWindow; '
-                f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
-                f'{{ Write-Output "SUCCESS" }} '
-                f'else {{ Write-Error "FAILED:$($proc.ExitCode)"; exit $proc.ExitCode }}'
-            )
-        else:
-            args = silent_args if silent_args else "/S"
-            ps_script = (
-                f'$proc = Start-Process -FilePath "{remote_installer}" '
-                f'-ArgumentList "{args}" '
-                f'-Wait -PassThru -NoNewWindow; '
-                f'if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010) '
-                f'{{ Write-Output "SUCCESS" }} '
-                f'else {{ Write-Error "FAILED:$($proc.ExitCode)"; exit $proc.ExitCode }}'
-            )
-        ps_script += f'; Remove-Item -Path "{remote_installer}" -Force -ErrorAction SilentlyContinue'
-
-        ok, stdout, stderr = _execute_remote(hostname, ps_script, timeout=600)
+        ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
         if ok:
             success_ids.append(cid)
-            logger.info("Bulk install OK: %s -> %s (%s)", safe_name, cid, short)
+            logger.info("Bulk install OK: %s -> %s", safe_name, cid)
         else:
-            failed_list.append({"id": cid, "error": stderr or stdout or "Unknown error"})
-            logger.warning("Bulk install FAIL: %s -> %s (%s): %s", safe_name, cid, short, stderr)
+            failed_list.append({"id": cid, "error": message})
+            logger.warning("Bulk install FAIL: %s -> %s: %s", safe_name, cid, message)
 
     logger.info("Bulk install complete: %s — success=%d failed=%d by=%s",
                 safe_name, len(success_ids), len(failed_list), admin_user)
@@ -4937,6 +5090,7 @@ def _parse_wu_install_output(stdout: str) -> dict:
 
 @app.route("/admin/computers/<computer_id>/scan-updates", methods=["POST"])
 @_require_it_admin
+@_background_job
 def admin_computer_scan_updates(computer_id):
     """Scan a remote computer for available Windows Updates.
 
@@ -4968,6 +5122,7 @@ def admin_computer_scan_updates(computer_id):
 
 @app.route("/admin/computers/<computer_id>/install-updates", methods=["POST"])
 @_require_it_admin
+@_background_job
 def admin_computer_install_updates(computer_id):
     """Install Windows Updates on a single remote computer.
 
@@ -4984,9 +5139,9 @@ def admin_computer_install_updates(computer_id):
         return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
 
     ps_script = _wu_install_script(kb_ids, auto_reboot)
-    # Updates can take a long time — allow up to 30 minutes. Must run as a
+    # Updates can take a long time — allow up to an hour. Must run as a
     # local SYSTEM task: WUA refuses download/install from a WinRM session.
-    success, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=1800)
+    success, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=3600)
     admin_user = request.sso_user.get("User", "?")
 
     if not success:
@@ -5014,6 +5169,7 @@ def admin_computer_install_updates(computer_id):
 
 @app.route("/admin/computers/bulk-install-updates", methods=["POST"])
 @_require_it_admin
+@_background_job
 def admin_computers_bulk_install_updates():
     """Install Windows Updates on multiple computers.
 
@@ -5042,7 +5198,7 @@ def admin_computers_bulk_install_updates():
             failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
             continue
 
-        ok, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=1800)
+        ok, stdout, stderr = _execute_remote_as_system(hostname, ps_script, timeout=3600)
         if ok:
             success_ids.append(cid)
             logger.info("Bulk update OK: %s (%s)", cid, _short_hostname(hostname))
@@ -5092,8 +5248,9 @@ try {
         $max = [Math]::Min($count, 50)
         $history = $searcher.QueryHistory(0, $max) | ForEach-Object {
             [PSCustomObject]@{
+                KB     = if ($_.Title -match 'KB\d{4,8}') { $Matches[0] } else { '' }
                 Title  = $_.Title
-                Date   = $_.Date.ToString('yyyy-MM-dd HH:mm')
+                Date   = [datetime]::SpecifyKind($_.Date, 'Utc').ToLocalTime().ToString('yyyy-MM-dd HH:mm')
                 Result = switch ($_.ResultCode) {
                     0 { 'NotStarted' }
                     1 { 'InProgress' }

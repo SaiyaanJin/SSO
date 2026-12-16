@@ -15,6 +15,7 @@ import { FilterMatchMode } from "primereact/api";
 import GILogo from "./staticFiles/GILogo.png";
 import NightSky from "./components/NightSky.js";
 import "./AdminConsole.css";
+import { DEVICE_TYPES, getDeviceType } from "./deviceType";
 
 const API_BASE = "https://sso.erldc.in:5000";
 
@@ -131,6 +132,8 @@ export default function AdminConsole() {
 	const [shutdownResult,        setShutdownResult]        = useState(null);
 	const [selectedComputers,     setSelectedComputers]     = useState([]);
 
+	const [deviceTypeFilter,      setDeviceTypeFilter]      = useState(null);
+
 	// Computer IP addresses — DNS-resolved on demand, cached until Refresh is clicked
 	const [computerIps,           setComputerIps]           = useState({}); // Emp_id -> ip | null
 	const [ipsLoading,            setIpsLoading]            = useState(false);
@@ -140,6 +143,12 @@ export default function AdminConsole() {
 	const [statusCheckedAt,       setStatusCheckedAt]       = useState(null);
 
 	// Software Repository
+	// Shared printers published in Active Directory (read-only)
+	const [printers,              setPrinters]              = useState([]);
+	const [printersLoading,       setPrintersLoading]       = useState(false);
+	const [printersError,         setPrintersError]         = useState(null);
+	const [printersOpen,          setPrintersOpen]          = useState(false);
+
 	const [softwareRepoFiles,     setSoftwareRepoFiles]     = useState([]);
 	const [softwareRepoLoading,   setSoftwareRepoLoading]   = useState(false);
 	const [softwareRepoOpen,      setSoftwareRepoOpen]      = useState(false);
@@ -214,6 +223,35 @@ export default function AdminConsole() {
 	const getHeaders = useCallback(() => ({
 		headers: { Token: localStorage.getItem("token") }
 	}), []);
+
+	// Long remote operations run as background jobs on the server; poll until
+	// done so no request outlives the browser or gateway timeout. Failures are
+	// thrown in the shape of an axios error.
+	const runRemoteJob = useCallback(async (path, body) => {
+		const started = await axios.post(`${API_BASE}${path}?async=1`, body, getHeaders());
+		const jobId = started.data?.job_id;
+		if (!jobId) return started.data;
+		let misses = 0;
+		for (;;) {
+			await new Promise((resolve) => setTimeout(resolve, 3000));
+			let job;
+			try {
+				job = (await axios.get(`${API_BASE}/admin/jobs/${jobId}`, getHeaders())).data;
+				misses = 0;
+			} catch (err) {
+				const gatewayError = !err.response || err.response.status >= 502;
+				if (gatewayError && ++misses < 10) continue;
+				throw err;
+			}
+			if (job.status !== "done") continue;
+			if (job.http_status >= 400) {
+				const err = new Error(job.result?.error || "Operation failed");
+				err.response = { status: job.http_status, data: job.result };
+				throw err;
+			}
+			return job.result;
+		}
+	}, [getHeaders]);
 
 	const fetchUsers = useCallback(async () => {
 		setLoading(true);
@@ -294,8 +332,11 @@ export default function AdminConsole() {
 		.filter(u => u.ObjectType === "computer")
 		.map(c => {
 			const st = computerStatus[c.Emp_id];
+			const device = getDeviceType({ ...c, Hardware: st?.Hardware });
 			return {
 				...c,
+				Device: device,
+				DeviceType: device.label,
 				IP: computerIps[c.Emp_id],
 				Online: st ? st.Online : undefined,          // true | false | null (unknown) | undefined (not loaded)
 				Monitored: st ? st.Monitored : undefined,
@@ -342,6 +383,7 @@ export default function AdminConsole() {
 
 		return [
 			name, name.replace(/\$$/, ""), c.Emp_id,                // Computer Name
+			c.DeviceType, c.Device.detail,                           // Device Type
 			c.DNSHostName || "—",                                    // DNS Hostname
 			c.IP || (c.IP === null ? "Unresolved" : "—"),            // IP Address
 			c.OS || "—", c.OSVersion, [c.OS, c.OSVersion].filter(Boolean).join(" "), // Operating System
@@ -378,6 +420,7 @@ export default function AdminConsole() {
 	// Filtered computer list based on dept dropdown, quick-filter pill and search
 	const filteredComputers = computerAccounts.filter(c => {
 		if (deptFilter && c.Department !== deptFilter) return false;
+		if (deviceTypeFilter && c.Device.key !== deviceTypeFilter) return false;
 		if (!computerMatches(c)) return false;
 		switch (quickFilter) {
 			case "active":   return c.Status === "Active";
@@ -389,6 +432,15 @@ export default function AdminConsole() {
 			default:         return true;
 		}
 	});
+
+	// Only device types that actually occur are offered, with their counts
+	const deviceTypeOptions = [
+		{ label: "All Device Types", value: null },
+		...Object.entries(DEVICE_TYPES)
+			.map(([key, t]) => ({ label: t.label, value: key, count: computerAccounts.filter(c => c.Device.key === key).length }))
+			.filter(o => o.count > 0)
+			.map(o => ({ label: `${o.label} (${o.count})`, value: o.value })),
+	];
 
 	// ── Dialog helpers ──────────────────────────────────────────────────
 	const hideAll = () => {
@@ -809,6 +861,22 @@ export default function AdminConsole() {
 	};
 
 
+	// ── Printers ─────────────────────────────────────────────────────────
+	const fetchPrinters = useCallback(async () => {
+		setPrintersLoading(true);
+		try {
+			const res = await axios.get(`${API_BASE}/admin/printers`, getHeaders());
+			setPrinters(res.data.printers || []);
+			setPrintersError(null);
+		} catch (err) {
+			setPrintersError(err.response?.data?.error || "Could not load the printers list.");
+		} finally {
+			setPrintersLoading(false);
+		}
+	}, [getHeaders]);
+
+	useEffect(() => { fetchPrinters(); }, [fetchPrinters]);
+
 	// ── Remote Shutdown / Restart ─────────────────────────────────────
 	// ── Software Repository ──────────────────────────────────────────────
 	const fetchSoftwareRepo = useCallback(async () => {
@@ -875,15 +943,15 @@ export default function AdminConsole() {
 		try {
 			if (installBulkMode) {
 				const computer_ids = selectedComputers.map(c => c.Emp_id);
-				const res = await axios.post(`${API_BASE}/admin/computers/bulk-install`,
-					{ computer_ids, filename: installFilename, silent_args: installSilentArgs }, getHeaders());
-				setInstallResult({ type: "bulk-install", ...res.data });
+				const data = await runRemoteJob("/admin/computers/bulk-install",
+					{ computer_ids, filename: installFilename, silent_args: installSilentArgs });
+				setInstallResult({ type: "bulk-install", ...data });
 				setInstallResultDialog(true);
-				toast("info", "Bulk Install Complete", `Success: ${res.data.success?.length || 0}, Failed: ${res.data.failed?.length || 0}`);
+				toast("info", "Bulk Install Complete", `Success: ${data.success?.length || 0}, Failed: ${data.failed?.length || 0}`);
 			} else {
-				const res = await axios.post(`${API_BASE}/admin/computers/${installTarget.Emp_id}/install-software`,
-					{ filename: installFilename, silent_args: installSilentArgs }, getHeaders());
-				toast("success", "Install Success", res.data.message);
+				const data = await runRemoteJob(`/admin/computers/${installTarget.Emp_id}/install-software`,
+					{ filename: installFilename, silent_args: installSilentArgs });
+				toast("success", "Install Success", data.message);
 			}
 			setInstallSoftwareDialog(false);
 		} catch (err) {
@@ -902,8 +970,8 @@ export default function AdminConsole() {
 		setScanLoading(true);
 		setScanUpdatesDialog(true);
 		try {
-			const res = await axios.post(`${API_BASE}/admin/computers/${computer.Emp_id}/scan-updates`, {}, getHeaders());
-			setScanResults(Array.isArray(res.data) ? res.data : []);
+			const data = await runRemoteJob(`/admin/computers/${computer.Emp_id}/scan-updates`, {});
+			setScanResults(Array.isArray(data) ? data : []);
 		} catch (err) {
 			const msg = err.response?.data?.error || err.message;
 			setScanError(msg);
@@ -918,9 +986,9 @@ export default function AdminConsole() {
 		setInstallUpdatesLoading(true);
 		try {
 			const kb_ids = selectedKBs.length > 0 ? selectedKBs.map(u => u.KB) : [];
-			const res = await axios.post(`${API_BASE}/admin/computers/${scanTarget.Emp_id}/install-updates`,
-				{ kb_ids, auto_reboot: autoReboot }, getHeaders());
-			toast("success", "Updates Installed", res.data.message || "Updates installed successfully.");
+			const data = await runRemoteJob(`/admin/computers/${scanTarget.Emp_id}/install-updates`,
+				{ kb_ids, auto_reboot: autoReboot });
+			toast("success", "Updates Installed", data.message || "Updates installed successfully.");
 			setScanUpdatesDialog(false);
 		} catch (err) {
 			toast("error", "Install Failed", err.response?.data?.error || err.message);
@@ -934,11 +1002,11 @@ export default function AdminConsole() {
 		setSubmitting(true);
 		try {
 			const computer_ids = selectedComputers.map(c => c.Emp_id);
-			const res = await axios.post(`${API_BASE}/admin/computers/bulk-install-updates`,
-				{ computer_ids, auto_reboot: false }, getHeaders());
-			setInstallResult({ type: "bulk-updates", ...res.data });
+			const data = await runRemoteJob("/admin/computers/bulk-install-updates",
+				{ computer_ids, auto_reboot: false });
+			setInstallResult({ type: "bulk-updates", ...data });
 			setInstallResultDialog(true);
-			toast("info", "Bulk Update Complete", `Success: ${res.data.success?.length || 0}, Failed: ${res.data.failed?.length || 0}`);
+			toast("info", "Bulk Update Complete", `Success: ${data.success?.length || 0}, Failed: ${data.failed?.length || 0}`);
 		} catch (err) {
 			toast("error", "Bulk Update Failed", err.response?.data?.error || err.message);
 		} finally {
@@ -1316,9 +1384,16 @@ export default function AdminConsole() {
 
 	const computerNameBody = (rowData) => (
 		<span className="admin-name-cell admin-name-clickable" onClick={() => openComputerDetail(rowData)} title="Click to view computer details">
-			<i className="pi pi-desktop" style={{ color: "#0ea5e9" }} />
+			<i className={`pi ${rowData.Device.icon}`} style={{ color: "#0ea5e9" }} />
 			{rowData.Name.replace(/\$$/, "")}
 			<i className="pi pi-external-link" style={{ fontSize: "0.6rem", opacity: 0.5 }} />
+		</span>
+	);
+
+	const computerDeviceBody = ({ Device: d }) => (
+		<span className="pc-device" title={`Identified from: ${d.source}`}>
+			<span className={`pc-device__badge pc-device--${d.key}`}><i className={`pi ${d.icon}`} aria-hidden="true" />{d.label}</span>
+			{d.detail && <span className="pc-device__detail">{d.detail}</span>}
 		</span>
 	);
 
@@ -1607,6 +1682,9 @@ export default function AdminConsole() {
 				</div>
 				<div className="admin-table-toolbar__group admin-table-toolbar__group--filters">
 					<Dropdown value={deptFilter} options={deptFilterOptions} onChange={e => setDeptFilter(e.value)} placeholder="All Departments" className="admin-dept-filter" />
+					{activeTab === "computers" && (
+						<Dropdown value={deviceTypeFilter} options={deviceTypeOptions} onChange={e => setDeviceTypeFilter(e.value)} placeholder="All Device Types" className="admin-dept-filter" aria-label="Filter by device type" />
+					)}
 					<span className="admin-search">
 						<i className="pi pi-search admin-search__icon" aria-hidden="true" />
 						<InputText value={globalFilterValue} onChange={onGlobalFilterChange} placeholder={activeTab === "computers" ? "Search any column — text or regex…" : "Search name, ID, dept…"} className="admin-search-input" aria-label="Search accounts" />
@@ -1801,7 +1879,7 @@ export default function AdminConsole() {
 					<button
 						type="button"
 						className={`admin-tab${activeTab === "users" ? " admin-tab--active" : ""}`}
-						onClick={() => { setActiveTab("users"); setQuickFilter("all"); setDeptFilter(null); }}
+						onClick={() => { setActiveTab("users"); setQuickFilter("all"); setDeptFilter(null); setDeviceTypeFilter(null); }}
 					>
 						<i className="pi pi-users" />
 						User Accounts
@@ -1810,7 +1888,7 @@ export default function AdminConsole() {
 					<button
 						type="button"
 						className={`admin-tab admin-tab--computer${activeTab === "computers" ? " admin-tab--active" : ""}`}
-						onClick={() => { setActiveTab("computers"); setQuickFilter("all"); setDeptFilter(null); }}
+						onClick={() => { setActiveTab("computers"); setQuickFilter("all"); setDeptFilter(null); setDeviceTypeFilter(null); }}
 					>
 						<i className="pi pi-desktop" />
 						Computer Accounts
@@ -2021,6 +2099,38 @@ export default function AdminConsole() {
 					</div>
 				)}
 
+				{/* ── PRINTERS PANEL ───────────────────────────────────── */}
+				{activeTab === "computers" && (
+					<div className="software-repo-panel">
+						<div className="software-repo-header" onClick={() => setPrintersOpen(!printersOpen)}>
+							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+								<i className="pi pi-print" style={{ fontSize: "1.1rem", color: "#0284c7" }} />
+								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "#1e293b" }}>Printers</span>
+								<span className="software-repo-badge">{printersLoading ? "Loading…" : printersError ? "Unavailable" : `${printers.length} printer${printers.length !== 1 ? "s" : ""}`}</span>
+							</div>
+							<i className={`pi ${printersOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "#64748b" }} />
+						</div>
+						{printersOpen && (
+							<div className="software-repo-body">
+								<div className="software-repo-toolbar">
+									<button className="software-refresh-btn" onClick={fetchPrinters} disabled={printersLoading}>
+										<i className={`pi ${printersLoading ? "pi-spin pi-spinner" : "pi-refresh"}`} /> Refresh
+									</button>
+								</div>
+								<DataTable value={printers} loading={printersLoading} dataKey="Share" stripedRows showGridlines className="admin-table"
+									emptyMessage={printersError || "No printers are shared in Active Directory."}>
+									<Column header="#"       body={rowNumBody} style={{ width: "3.5rem", textAlign: "center" }} />
+									<Column field="Name"     header="Printer Name" sortable body={p => <span className="admin-name-cell"><i className="pi pi-print" style={{ color: "#0ea5e9" }} />{p.Name}</span>} />
+									<Column field="Port"     header="IP Address / Port" sortable body={p => computerIpBody({ IP: p.Port, Emp_id: p.Share })} />
+									<Column field="Driver"   header="Driver" sortable />
+									<Column field="Server"   header="Print Server" sortable />
+									<Column field="Duplex"   header="Two-sided" sortable align="center" body={p => p.Duplex ? "Yes" : "No"} />
+								</DataTable>
+							</div>
+						)}
+					</div>
+				)}
+
 				{/* ── COMPUTER ACCOUNTS TABLE ─────────────────────────── */}
 				{activeTab === "computers" && (
 					<DataTable
@@ -2047,12 +2157,13 @@ export default function AdminConsole() {
 					>
 						<Column selectionMode="multiple" style={{ width: "3rem" }} />
 						<Column header="#"              body={rowNumBody}         style={{ width: "3.5rem", textAlign: "center" }} />
-						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "16%" }} />
-						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "16%" }} />
-						<Column field="IP"              header="IP Address"       body={computerIpBody}    sortable style={{ width: "12%" }} />
-						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "14%" }} />
+						<Column field="Name"            header="Computer Name"    body={computerNameBody} sortable style={{ width: "14%" }} />
+						<Column field="DeviceType"      header="Device Type"      body={computerDeviceBody} sortable style={{ width: "13%" }} />
+						<Column field="DNSHostName"      header="DNS Hostname"     body={computerDnsBody}  sortable style={{ width: "13%" }} />
+						<Column field="IP"              header="IP Address"       body={computerIpBody}    sortable style={{ width: "10%" }} />
+						<Column field="OS"              header="Operating System" body={computerOsBody}   sortable style={{ width: "12%" }} />
 						<Column field="Online"          header="Online"           body={computerOnlineBody} sortable align="center" style={{ width: "8%" }} />
-						<Column field="LoggedOnUser"    header="Signed-in User"   body={loggedOnUserBody} sortable style={{ width: "14%" }} />
+						<Column field="LoggedOnUser"    header="Signed-in User"   body={loggedOnUserBody} sortable style={{ width: "13%" }} />
 						<Column field="Status"          header="Status"          body={statusBody}       sortable align="center" style={{ width: "8%" }} />
 						<Column header="Actions"        body={computerActionBody} align="center"          style={{ width: "130px", minWidth: "130px" }} />
 					</DataTable>
@@ -2388,6 +2499,7 @@ export default function AdminConsole() {
 						{[
 							["Account Name",     computerDetailData.Emp_id,                             "pi-id-badge"],
 							["Computer Name",    computerDetailData.Name?.replace(/\$$/, "") || "—",    "pi-desktop"],
+							["Device Type",      [computerDetailData.DeviceType, computerDetailData.Device?.detail].filter(Boolean).join(" — "), computerDetailData.Device?.icon || "pi-desktop"],
 							["OU / Department",  computerDetailData.Department,                         "pi-building"],
 							["DNS Hostname",     computerDetailData.DNSHostName || "—",                 "pi-globe"],
 							["Operating System", computerDetailData.OS || "—",                          "pi-microsoft"],
@@ -2953,7 +3065,7 @@ export default function AdminConsole() {
 				<div className="admin-confirm-box" style={{ background: "rgba(2,132,199,0.06)", borderColor: "rgba(2,132,199,0.18)" }}>
 					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "#0284c7" }} />
 					<div style={{ fontSize: "0.84rem", color: "#475569" }}>
-						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. MSI files use <code>msiexec /i ... /qn</code> by default.
+						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. An installer still running after 20 minutes is stopped.
 					</div>
 				</div>
 				<div className="admin-dialog-footer">

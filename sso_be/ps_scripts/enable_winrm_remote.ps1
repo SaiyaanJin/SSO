@@ -6,7 +6,11 @@
     is closed, and enables WinRM on them via WMI.
 
     Every other IP is critical and is never contacted: the range check runs
-    again immediately before each remote action.
+    again immediately before each remote action. PCs that do not report
+    themselves as members of the domain are skipped, so the admin credential
+    is not sent to them.
+
+    Runs daily as the scheduled task SSO_EnableWinRM (log: sso_be/logs).
 
     Usage:
         powershell -ExecutionPolicy Bypass -File enable_winrm_remote.ps1
@@ -19,8 +23,20 @@ param(
     # (env vars -> sso_be/.env -> ldapcode.py defaults). Never printed.
     [switch]$UseBackendCredential,
     # Only these user-PC IPs instead of sweeping the whole range
-    [string[]]$Target
+    [string[]]$Target,
+    # Only PCs that report this AD domain are touched
+    [string]$DomainDns = 'erldc.net',
+    # Append all output to this file (used by the scheduled task)
+    [string]$LogFile
 )
+
+if ($LogFile) {
+    New-Item -ItemType Directory -Force (Split-Path $LogFile -Parent) -WhatIf:$false | Out-Null
+    if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 1MB) {
+        Move-Item $LogFile "$LogFile.old" -Force -WhatIf:$false
+    }
+    Start-Transcript -Path $LogFile -Append -WhatIf:$false | Out-Null
+}
 
 function Get-BackendCredential {
     $beDir = Split-Path $PSScriptRoot -Parent
@@ -57,6 +73,40 @@ function Test-Port([string]$ip, [int]$port, [int]$ms = 1500) {
     finally { $c.Close() }
 }
 
+# Ask a Windows PC for its name and domain through the NTLM challenge of an
+# anonymous RPC bind (port 135). No credential is sent. $null if no answer.
+function Get-PcIdentity([string]$ip) {
+    $c = New-Object Net.Sockets.TcpClient
+    try {
+        if (-not $c.ConnectAsync($ip, 135).Wait(3000)) { return $null }
+        $ntlm = [byte[]]([Text.Encoding]::ASCII.GetBytes("NTLMSSP`0") + [BitConverter]::GetBytes([uint32]1) +
+                [BitConverter]::GetBytes([uint32]2726855175) + (New-Object byte[] 16) + [byte[]](10, 0, 0x61, 0x4A, 0, 0, 0, 15))
+        $body = [byte[]]([byte[]](0xB8, 0x10, 0xB8, 0x10, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0) +
+                ([guid]'e1af8308-5d1f-11c9-91a4-08002b14a0fa').ToByteArray() + [byte[]](3, 0, 0, 0) +
+                ([guid]'8a885d04-1ceb-11c9-9fe8-08002b104860').ToByteArray() + [byte[]](2, 0, 0, 0) +
+                [byte[]](10, 2, 0, 0, 1, 0, 0, 0) + $ntlm)
+        $pkt = [byte[]]([byte[]](5, 0, 11, 3, 0x10, 0, 0, 0) + [BitConverter]::GetBytes([uint16](16 + $body.Length)) +
+               [BitConverter]::GetBytes([uint16]$ntlm.Length) + [byte[]](1, 0, 0, 0) + $body)
+        $st = $c.GetStream(); $st.ReadTimeout = 4000
+        $st.Write($pkt, 0, $pkt.Length)
+        $buf = New-Object byte[] 8192
+        $n = $st.Read($buf, 0, $buf.Length)
+        $m = [Text.Encoding]::GetEncoding(28591).GetString($buf, 0, $n).IndexOf("NTLMSSP`0", [StringComparison]::Ordinal)
+        if ($m -lt 0) { return $null }
+        $i = $m + [BitConverter]::ToUInt32($buf, $m + 44)
+        $end = $i + [BitConverter]::ToUInt16($buf, $m + 40)
+        $id = @{}
+        while ($i + 4 -le $end) {
+            $type = [BitConverter]::ToUInt16($buf, $i); $len = [BitConverter]::ToUInt16($buf, $i + 2)
+            if ($type -eq 0) { break }
+            $id[[int]$type] = [Text.Encoding]::Unicode.GetString($buf, $i + 4, $len)
+            $i += 4 + $len
+        }
+        [pscustomobject]@{ Name = $id[1]; Domain = $id[4] }
+    } catch { return $null }
+    finally { $c.Close() }
+}
+
 # 1. Find online PCs in the user range
 $ips = if ($Target) { $Target -split '[,\s]+' | Where-Object { Test-UserPcIp $_ } } else { 51..254 | ForEach-Object { "10.3.101.$_" } }
 $pings = foreach ($ip in $ips) {
@@ -71,6 +121,12 @@ Write-Host "Online user PCs: $(@($online).Count)"
 $targets = foreach ($ip in $online) {
     if (Test-Port $ip 5985) { continue }
     if (-not (Test-Port $ip 135)) { Write-Host "  $ip : no WinRM and no RPC (not Windows?) - skipped"; continue }
+    $id = Get-PcIdentity $ip
+    if (-not $id -or $id.Domain -ne $DomainDns) {
+        Write-Host "  $ip : $(if ($id) { "$($id.Name) is not in $DomainDns" } else { 'could not confirm domain membership' }) - skipped"
+        continue
+    }
+    Write-Host "  $ip : $($id.Name) needs WinRM"
     $ip
 }
 Write-Host "Need WinRM: $(@($targets).Count) -> $($targets -join ', ')"
@@ -100,6 +156,8 @@ foreach ($ip in $targets) {
         Write-Host "  $ip : FAILED - $($_.Exception.Message.Trim())" -ForegroundColor Red
     }
 }
+
+if ($WhatIfPreference) { return }
 
 # 4. Verify
 Start-Sleep -Seconds 20
