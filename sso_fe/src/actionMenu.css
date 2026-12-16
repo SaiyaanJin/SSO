@@ -1,0 +1,162 @@
+/* Row "Actions" popup menu in the admin console (users and computers).
+   The panel is appended to <body>, so it is styled by its own class. */
+
+.admin-action-menu.p-menu {
+	width: max-content;
+	min-width: 248px;
+	max-width: calc(100vw - 16px);
+	max-height: calc(100vh - 16px);
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding: 6px;
+	border: 1px solid var(--sso-border);
+	border-radius: 16px;
+	background: var(--sso-surface);
+	box-shadow: var(--sso-shadow-lg);
+	font-family: var(--sso-font-body);
+}
+
+.admin-action-menu.p-menu .p-menu-list { margin: 0; padding: 0; outline: none; box-shadow: none; }
+
+/* ── Section headings (the first one is the row's name) ───────────────── */
+.admin-action-menu.p-menu .p-submenu-header {
+	margin: 6px 4px 2px;
+	padding: 8px 6px 4px;
+	border-top: 1px solid var(--sso-border);
+	border-radius: 0;
+	background: transparent;
+	color: var(--sso-ink-3);
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	line-height: 1.2;
+	text-transform: uppercase;
+}
+.admin-action-menu.p-menu .p-submenu-header.am-title {
+	/* a long name is shortened instead of widening the menu */
+	width: 0;
+	min-width: 100%;
+	margin: 0 0 4px;
+	padding: 9px 12px;
+	overflow: hidden;
+	border-top: 0;
+	border-radius: 11px;
+	background: var(--sso-accent-soft);
+	color: var(--sso-accent-text);
+	font-family: var(--sso-font-display);
+	font-size: 0.82rem;
+	letter-spacing: 0;
+	text-overflow: ellipsis;
+	text-transform: none;
+	white-space: nowrap;
+}
+
+/* ── Items ────────────────────────────────────────────────────────────── */
+.admin-action-menu .p-menuitem { --am: #1f4fd1; margin: 1px 0; }
+.admin-action-menu .am-sky    { --am: #0369a1; }
+.admin-action-menu .am-teal   { --am: #0f766e; }
+.admin-action-menu .am-green  { --am: #15803d; }
+.admin-action-menu .am-amber  { --am: #b45309; }
+.admin-action-menu .am-orange { --am: #c2410c; }
+.admin-action-menu .am-red    { --am: #dc2626; }
+.admin-action-menu .am-pink   { --am: #be185d; }
+.admin-action-menu .am-violet { --am: #7c3aed; }
+.admin-action-menu .am-indigo { --am: #4338ca; }
+
+.admin-action-menu.p-menu .p-menuitem > .p-menuitem-content {
+	border-radius: 10px;
+	background: transparent;
+	transition: background-color 160ms ease-out;
+}
+.admin-action-menu.p-menu .p-menuitem-link {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 4px 14px 4px 5px;
+	color: var(--sso-ink);
+	font-size: 0.845rem;
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+}
+.admin-action-menu.p-menu .p-menuitem-link .p-menuitem-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 27px;
+	height: 27px;
+	margin: 0;
+	border-radius: 8px;
+	background: linear-gradient(145deg, color-mix(in srgb, var(--am) 84%, #fff), var(--am));
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--am) 32%, transparent);
+	color: #fff;
+	font-size: 0.8rem;
+	transition: transform 200ms var(--sso-ease);
+}
+.admin-action-menu.p-menu .p-menuitem-link .p-menuitem-text { color: inherit; line-height: 1.2; }
+
+/* Hover, and the item reached with the arrow keys */
+.admin-action-menu.p-menu .p-menuitem:not(.p-disabled) > .p-menuitem-content:hover,
+.admin-action-menu.p-menu .p-menuitem.p-focus:not(.p-disabled) > .p-menuitem-content {
+	background: color-mix(in srgb, var(--am) 13%, transparent);
+}
+.admin-action-menu.p-menu .p-menuitem.p-focus:not(.p-disabled) > .p-menuitem-content {
+	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--am) 55%, transparent);
+}
+.admin-action-menu .p-menuitem:not(.p-disabled) > .p-menuitem-content:hover .p-menuitem-icon { transform: scale(1.1); }
+.admin-action-menu .p-menuitem:not(.p-disabled) > .p-menuitem-content:active .p-menuitem-icon { transform: scale(0.94); }
+
+/* Actions that remove something or switch a PC off */
+.admin-action-menu.p-menu .am-danger .p-menuitem-link { color: var(--sso-danger); }
+
+.admin-action-menu.p-menu .p-menuitem .p-disabled,
+.admin-action-menu.p-menu .p-menuitem.p-disabled { opacity: 1; }
+.admin-action-menu.p-menu .p-menuitem .p-menuitem-link.p-disabled,
+.admin-action-menu.p-menu .p-menuitem.p-disabled .p-menuitem-link { color: var(--sso-ink-3); cursor: not-allowed; }
+.admin-action-menu.p-menu .p-menuitem .p-menuitem-link.p-disabled .p-menuitem-icon,
+.admin-action-menu.p-menu .p-menuitem.p-disabled .p-menuitem-icon {
+	background: var(--sso-surface-3);
+	box-shadow: none;
+	color: var(--sso-ink-3);
+}
+
+html[data-theme="dark"] .admin-action-menu.p-menu .p-menuitem:not(.p-disabled) > .p-menuitem-content:hover,
+html[data-theme="dark"] .admin-action-menu.p-menu .p-menuitem.p-focus:not(.p-disabled) > .p-menuitem-content {
+	background: color-mix(in srgb, var(--am) 34%, transparent);
+}
+
+/* ── Unfold from the button, downwards or upwards ─────────────────────── */
+@keyframes am-open-down { from { opacity: 0; clip-path: inset(0 0 88% 0 round 16px); transform: translateY(-6px); } }
+@keyframes am-open-up   { from { opacity: 0; clip-path: inset(88% 0 0 0 round 16px); transform: translateY(6px); } }
+.admin-action-menu.p-menu {
+	clip-path: inset(-80px);
+	animation: am-open-down 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.admin-action-menu.p-menu[style*="origin: center bottom"],
+.admin-action-menu.p-menu[style*="origin: bottom"] { animation-name: am-open-up; }
+.admin-action-menu.p-menu.p-connected-overlay-enter,
+.admin-action-menu.p-menu.p-connected-overlay-enter-active { opacity: 1; transform: none; transition: none; }
+
+/* ── Trigger button ───────────────────────────────────────────────────── */
+html .admin-shell .admin-action-trigger.p-button {
+	border: 1px solid var(--sso-accent-border) !important;
+	background: var(--sso-accent-soft) !important;
+	color: var(--sso-accent-text) !important;
+}
+html .admin-shell .admin-action-trigger.p-button:hover,
+html .admin-shell .admin-action-trigger.p-button[aria-expanded="true"] {
+	border-color: var(--sso-accent) !important;
+	background: var(--sso-accent) !important;
+	color: var(--sso-accent-ink) !important;
+}
+html .admin-shell .admin-action-trigger.p-button:focus-visible { box-shadow: var(--sso-focus-ring) !important; }
+html .admin-shell .admin-action-trigger.p-button .p-button-icon { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important; }
+html .admin-shell .admin-action-trigger.p-button[aria-expanded="true"] .p-button-icon { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-action-menu.p-menu { animation: none; }
+	.admin-action-menu .p-menuitem-icon,
+	html .admin-shell .admin-action-trigger.p-button .p-button-icon { transition: none !important; }
+}

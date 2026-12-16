@@ -839,134 +839,6 @@ html[data-theme="dark"] .admin-action-trigger.p-button:hover {
 	color: #f87171 !important;
 }
 
-/* ── Popup menu panel ─────────────────────────────────────────────── */
-.admin-action-menu.p-menu {
-	width: max-content !important;
-	min-width: 200px !important;
-	border-radius: 10px !important;
-	border: 1px solid rgba(15,23,42,0.10) !important;
-	box-shadow:
-		0 4px 6px rgba(15,23,42,0.04),
-		0 12px 36px rgba(15,23,42,0.14),
-		0 2px 8px rgba(15,23,42,0.06) !important;
-	padding: 6px !important;
-	overflow: hidden !important;
-	background: #ffffff !important;
-	animation: menuFadeIn 130ms ease !important;
-}
-
-@keyframes menuFadeIn {
-	from { opacity: 0; transform: translateY(-5px) scale(0.97); }
-	to   { opacity: 1; transform: translateY(0)   scale(1);    }
-}
-
-/* Kill underline on the anchor tag PrimeReact renders */
-.admin-action-menu .p-menuitem-link,
-.admin-action-menu .p-menuitem-link:link,
-.admin-action-menu .p-menuitem-link:visited,
-.admin-action-menu .p-menuitem-link:hover,
-.admin-action-menu .p-menuitem-link:active {
-	text-decoration: none !important;
-}
-
-/* Menu item base */
-.admin-action-menu .p-menuitem-link {
-	display: flex !important;
-	align-items: center !important;
-	gap: 10px !important;
-	width: 100% !important;
-	white-space: nowrap !important;
-	border-radius: 7px !important;
-	padding: 8px 12px !important;
-	font-family: inherit !important;
-	font-size: 0.855rem !important;
-	font-weight: 600 !important;
-	color: #334155 !important;
-	background: transparent !important;
-	cursor: pointer !important;
-	transition: background 110ms ease, color 110ms ease !important;
-	border: none !important;
-	outline: none !important;
-}
-
-.admin-action-menu .p-menuitem-link:hover {
-	background: rgba(15,23,42,0.05) !important;
-	color: #0f172a !important;
-}
-
-.admin-action-menu .p-menuitem-icon {
-	flex-shrink: 0 !important;
-	font-size: 0.82rem !important;
-	width: 16px !important;
-	text-align: center !important;
-}
-
-.admin-action-menu .p-menuitem-text {
-	flex: 1 !important;
-	line-height: 1.1 !important;
-}
-
-/* Separator */
-.admin-action-menu .p-menu-separator {
-	border: none !important;
-	border-top: 1px solid rgba(15,23,42,0.07) !important;
-	margin: 4px 10px !important;
-}
-
-/* ── Contextual item colours ────────────────────────────────────────── */
-
-/* Locked — account IS locked out: amber, active */
-.admin-action-menu .action-menu-unlock > .p-menuitem-link { color: #92400e !important; }
-.admin-action-menu .action-menu-unlock > .p-menuitem-link .p-menuitem-icon { color: #d97706 !important; }
-.admin-action-menu .action-menu-unlock > .p-menuitem-link:hover { background: rgba(217,119,6,0.08) !important; color: #78350f !important; }
-
-/* Not locked — greyed out, not interactive */
-.admin-action-menu .action-menu-unlock-off > .p-menuitem-link {
-	color: #94a3b8 !important;
-	cursor: not-allowed !important;
-	opacity: 0.55 !important;
-}
-.admin-action-menu .action-menu-unlock-off > .p-menuitem-link .p-menuitem-icon { color: #94a3b8 !important; }
-.admin-action-menu .action-menu-unlock-off > .p-menuitem-link:hover { background: transparent !important; color: #94a3b8 !important; }
-
-.admin-action-menu .action-menu-enable  > .p-menuitem-link { color: #166534 !important; }
-.admin-action-menu .action-menu-enable  > .p-menuitem-link .p-menuitem-icon { color: #16a34a !important; }
-.admin-action-menu .action-menu-enable  > .p-menuitem-link:hover { background: rgba(22,163,74,0.08) !important; color: #14532d !important; }
-
-.admin-action-menu .action-menu-disable > .p-menuitem-link { color: #9a3412 !important; }
-.admin-action-menu .action-menu-disable > .p-menuitem-link .p-menuitem-icon { color: #ea580c !important; }
-.admin-action-menu .action-menu-disable > .p-menuitem-link:hover { background: rgba(234,88,12,0.08) !important; color: #7c2d12 !important; }
-
-.admin-action-menu .action-menu-delete  > .p-menuitem-link { color: #991b1b !important; }
-.admin-action-menu .action-menu-delete  > .p-menuitem-link .p-menuitem-icon { color: #dc2626 !important; }
-.admin-action-menu .action-menu-delete  > .p-menuitem-link:hover { background: rgba(220,38,38,0.08) !important; color: #7f1d1d !important; }
-
-
-/* ── Dark mode ─────────────────────────────────────────────────── */
-html[data-theme="dark"] .admin-action-menu.p-menu {
-	background: #111827 !important;
-	border-color: rgba(148,163,184,0.14) !important;
-	box-shadow: 0 4px 6px rgba(0,0,0,0.2), 0 16px 40px rgba(0,0,0,0.42) !important;
-}
-
-html[data-theme="dark"] .admin-action-menu .p-menu-separator {
-	border-top-color: rgba(148,163,184,0.11) !important;
-}
-
-html[data-theme="dark"] .admin-action-menu .p-menuitem-link { color: #cbd5e1 !important; }
-html[data-theme="dark"] .admin-action-menu .p-menuitem-link:hover { background: rgba(148,163,184,0.08) !important; color: #f1f5f9 !important; }
-
-html[data-theme="dark"] .admin-action-menu .action-menu-unlock > .p-menuitem-link { color: #fcd34d !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-unlock > .p-menuitem-link:hover { background: rgba(251,191,36,0.10) !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-enable  > .p-menuitem-link { color: #4ade80 !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-enable  > .p-menuitem-link:hover { background: rgba(74,222,128,0.10) !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-disable > .p-menuitem-link { color: #fb923c !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-disable > .p-menuitem-link:hover { background: rgba(251,146,60,0.10) !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-delete  > .p-menuitem-link { color: #f87171 !important; }
-html[data-theme="dark"] .admin-action-menu .action-menu-delete  > .p-menuitem-link:hover { background: rgba(248,113,113,0.10) !important; }
-
-
-
 /* Dialogs */
 .admin-dialog .p-dialog-header {
 	background: linear-gradient(135deg, #3b0707 0%, #991b1b 60%, #b91c1c 100%);
@@ -1888,28 +1760,6 @@ html[data-theme="dark"] .admin-session-card__name { color: #f8fafc; }
 .admin-kick-btn:hover {
 	background: #ef4444;
 	color: #fff;
-}
-
-/* ═══════════════════════════════════════════════
-   Remote Shutdown / Restart — Action Menu Items
-═══════════════════════════════════════════════ */
-
-/* Shutdown (red) */
-.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link .p-menuitem-icon,
-.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link .p-menuitem-text {
-	color: #dc2626 !important;
-}
-.admin-action-menu .p-menuitem.action-menu-shutdown > .p-menuitem-link:hover {
-	background: rgba(220, 38, 38, 0.09) !important;
-}
-
-/* Restart (amber-orange) */
-.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link .p-menuitem-icon,
-.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link .p-menuitem-text {
-	color: #ea580c !important;
-}
-.admin-action-menu .p-menuitem.action-menu-restart > .p-menuitem-link:hover {
-	background: rgba(234, 88, 12, 0.09) !important;
 }
 
 /* ═══════════════════════════════════════════════
@@ -3161,6 +3011,16 @@ html .admin-shell .admin-qf--offline  { --qf: #64748b; }
 .pc-device--network { color: #15803d; background: rgba(22, 163, 74, 0.12); }
 .pc-device--printer { color: #be185d; background: rgba(219, 39, 119, 0.10); }
 
+html[data-theme="dark"] .pc-device--userpc  { color: #7dd3fc; }
+html[data-theme="dark"] .pc-device--laptop  { color: #5eead4; }
+html[data-theme="dark"] .pc-device--server  { color: #c4b5fd; background: rgba(167, 139, 250, 0.16); }
+html[data-theme="dark"] .pc-device--dc      { color: #fca5a5; }
+html[data-theme="dark"] .pc-device--storage { color: #fcd34d; }
+html[data-theme="dark"] .pc-device--network { color: #86efac; }
+html[data-theme="dark"] .pc-device--printer { color: #f9a8d4; }
+html[data-theme="dark"] .pc-device--unknown,
+html[data-theme="dark"] .pc-device__detail  { color: var(--sso-ink-3); }
+
 .pc-user-list { display: inline-flex; flex-direction: column; gap: 3px; }
 .pc-user {
 	display: inline-flex;
@@ -3500,24 +3360,6 @@ html .admin-shell .software-upload-btn {
 }
 
 /* ── Overlays: action menu & dialogs (portaled to <body>) ────────────── */
-html body .admin-action-menu.p-menu {
-	padding: 6px;
-	border: 1px solid var(--sso-border);
-	border-radius: 14px;
-	background: color-mix(in srgb, var(--sso-surface) 94%, transparent);
-	box-shadow: var(--sso-shadow-lg);
-	backdrop-filter: blur(16px) saturate(1.4);
-}
-
-html body .admin-action-menu .p-menuitem-link {
-	border-radius: 9px;
-	transition: background 140ms ease, padding-left 160ms var(--sso-ease);
-}
-
-html body .admin-action-menu .p-menuitem-link:hover {
-	padding-left: 18px;
-}
-
 .p-dialog-mask:has(.admin-dialog) {
 	background: rgba(6, 12, 32, 0.5);
 	backdrop-filter: blur(6px);

@@ -15,6 +15,7 @@ import { FilterMatchMode } from "primereact/api";
 import GILogo from "./staticFiles/GILogo.png";
 import NightSky from "./components/NightSky.js";
 import "./AdminConsole.css";
+import "./actionMenu.css";
 import { DEVICE_TYPES, getDeviceType } from "./deviceType";
 
 const API_BASE = "https://sso.erldc.in:5000";
@@ -1587,7 +1588,7 @@ export default function AdminConsole() {
 		if (days === null || days === undefined) {
 			return (
 				<span className="admin-expiry-badge admin-expiry-never">
-					<i className="pi pi-infinity" style={{ fontSize: "0.65rem" }} />
+					<i className="pi pi-verified" style={{ fontSize: "0.65rem" }} />
 					&nbsp;Never
 				</span>
 			);
@@ -1617,43 +1618,66 @@ export default function AdminConsole() {
 
 	// ── Per-row action menu ───────────────────────────────────────────────
 	const actionMenuRef = useRef(null);
+
+	// Opens a row's menu, marks its button as expanded, and keeps a tall menu
+	// inside the window when it has to open upwards.
+	const showActionMenu = (menu, e) => {
+		if (!menu) return;
+		const button = e.currentTarget;
+		const openButton = document.querySelector(".admin-action-trigger[aria-expanded]");
+		if (!openButton) openMenuAt(menu, button);
+		else if (openButton === button) menu.hide(e);
+		// A click on another row closes the open menu: open again after that
+		else setTimeout(() => openMenuAt(menu, button), 130);
+	};
+	const openMenuAt = (menu, button) => {
+		if (!button.isConnected) return;
+		button.setAttribute("aria-expanded", "true");
+		menu.show({ currentTarget: button });
+		requestAnimationFrame(() => {
+			const panel = menu.getElement();
+			if (!panel) return;
+			const highest = window.scrollY + 8;
+			const lowest = Math.max(highest, window.scrollY + window.innerHeight - panel.offsetHeight - 8);
+			panel.style.top = `${Math.min(Math.max(panel.offsetTop, highest), lowest)}px`;
+		});
+	};
+	const closeActionMenu = () => document.querySelectorAll(".admin-action-trigger[aria-expanded]")
+		.forEach(button => button.removeAttribute("aria-expanded"));
 	const [menuItems,    setMenuItems]    = useState([]);
 
 	const actionBody = (rowData) => {
 		const handleActionsClick = (e) => {
 			const isActive = rowData.Status === "Active";
 			const items = [
-				{ label: "View Full Profile",   icon: "pi pi-id-card",     command: () => openDetailPanel(rowData) },
-				{ label: "Edit User Details",   icon: "pi pi-pencil",      command: () => openEditUser(rowData) },
-				{ label: "Manage AD Groups",    icon: "pi pi-users",      className: "action-menu-enable", command: () => openGroupDialog(rowData) },
-				{ separator: true },
-				{ label: "Reset Password",      icon: "pi pi-key",         command: () => openResetPwd(rowData) },
-				{ label: "Force Pwd Change",    icon: "pi pi-refresh",    className: "action-menu-disable", command: () => { setSelectedUser(rowData); setForceChangeDialog(true); } },
-				{ label: "Pwd Never Expires",   icon: "pi pi-infinity",   className: "action-menu-enable",  command: () => { setPwdExpiryTarget(rowData); setPwdExpiryDialog(true); } },
-				{ label: "Set Account Expiry",  icon: "pi pi-calendar",   className: "action-menu-disable", command: () => openAcctExpiryDialog(rowData) },
-				{ label: "Send Reset OTP",      icon: "pi pi-envelope",   className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setOtpResult(null); setSendOtpDialog(true); } },
-				{ separator: true },
-				{
-					label:     "Unlock Account",
-					icon:      "pi pi-lock-open",
-					className: rowData.Locked ? "action-menu-unlock" : "action-menu-unlock-off",
-					disabled:  !rowData.Locked,
-					command:   () => openUnlockDialog(rowData),
-				},
-				{
-					label:     isActive ? "Disable Account" : "Enable Account",
-					icon:      isActive ? "pi pi-ban" : "pi pi-check-circle",
-					className: isActive ? "action-menu-disable" : "action-menu-enable",
-					command:   () => toggleStatus(rowData),
-				},
-				{ separator: true },
-				{ label: "Delete User", icon: "pi pi-trash", className: "action-menu-delete", command: () => openDelDialog(rowData) },
+				{ label: rowData.Name, className: "am-title", items: [
+					{ label: "View Full Profile", icon: "pi pi-id-card",  className: "am-blue",   command: () => openDetailPanel(rowData) },
+					{ label: "Edit User Details", icon: "pi pi-pencil",   className: "am-violet", command: () => openEditUser(rowData) },
+					{ label: "Manage AD Groups",  icon: "pi pi-users",    className: "am-teal",   command: () => openGroupDialog(rowData) },
+				] },
+				{ label: "Password", items: [
+					{ label: "Reset Password",    icon: "pi pi-key",      className: "am-amber",  command: () => openResetPwd(rowData) },
+					{ label: "Force Pwd Change",  icon: "pi pi-refresh",  className: "am-orange", command: () => { setSelectedUser(rowData); setForceChangeDialog(true); } },
+					{ label: "Pwd Never Expires", icon: "pi pi-verified", className: "am-indigo", command: () => { setPwdExpiryTarget(rowData); setPwdExpiryDialog(true); } },
+					{ label: "Send Reset OTP",    icon: "pi pi-envelope", className: "am-sky",    command: () => { setSelectedUser(rowData); setOtpResult(null); setSendOtpDialog(true); } },
+				] },
+				{ label: "Account", items: [
+					{ label: "Set Account Expiry", icon: "pi pi-calendar",  className: "am-pink", command: () => openAcctExpiryDialog(rowData) },
+					{ label: "Unlock Account",     icon: "pi pi-lock-open", className: "am-teal", disabled: !rowData.Locked, command: () => openUnlockDialog(rowData) },
+					{
+						label:     isActive ? "Disable Account" : "Enable Account",
+						icon:      isActive ? "pi pi-ban" : "pi pi-check-circle",
+						className: isActive ? "am-orange" : "am-green",
+						command:   () => toggleStatus(rowData),
+					},
+					{ label: "Delete User", icon: "pi pi-trash", className: "am-red am-danger", command: () => openDelDialog(rowData) },
+				] },
 			];
 
 			// flushSync forces React to update the Menu model synchronously
 			// before .show() reads it, guaranteeing the right items appear.
 			flushSync(() => setMenuItems(items));
-			actionMenuRef.current?.show(e);
+			showActionMenu(actionMenuRef.current, e);
 		};
 		return (
 			<div className="action-cell">
@@ -1679,31 +1703,36 @@ export default function AdminConsole() {
 			const blocked = !isUserPcIp(rowData.IP);
 			const label = (text) => blocked ? `${text} (user PCs only)` : text;
 			const items = [
-				{ label: "View Details",        icon: "pi pi-desktop",     command: () => openComputerDetail(rowData) },
-				{ label: "Edit Computer",       icon: "pi pi-pencil",      command: () => openEditComputer(rowData) },
-				{ separator: true },
-				{
-					label:     isActive ? "Disable Computer" : "Enable Computer",
-					icon:      isActive ? "pi pi-ban" : "pi pi-check-circle",
-					className: isActive ? "action-menu-disable" : "action-menu-enable",
-					command:   () => toggleStatus(rowData),
-				},
-				{ label: "Reset Machine Account", icon: "pi pi-sync",    className: "action-menu-disable", command: () => { setSelectedUser(rowData); setComputerResetDialog(true); } },
-				{ label: "Move to OU",            icon: "pi pi-sitemap", className: "action-menu-enable",  command: () => { setSelectedUser(rowData); setComputerMoveOu(""); setComputerMoveDialog(true); } },
-				{ separator: true },
-				{ label: label("Shutdown Computer"), disabled: blocked,     icon: "pi pi-power-off", className: "action-menu-shutdown", command: () => openShutdownDialog(rowData, "shutdown") },
-				{ label: label("Restart Computer"), disabled: blocked,      icon: "pi pi-refresh",   className: "action-menu-restart",  command: () => openShutdownDialog(rowData, "restart") },
-				{ separator: true },
-				{ label: label("Install Software"), disabled: blocked,      icon: "pi pi-box",       className: "action-menu-enable",   command: () => openInstallSoftwareDialog(rowData) },
-				{ label: "View Installed Software", icon: "pi pi-list",    className: "action-menu-enable",   command: () => openInstalledSoftwareDialog(rowData) },
-				{ separator: true },
-				{ label: "Scan for Updates",       icon: "pi pi-search",    className: "action-menu-enable",   command: () => openScanUpdatesDialog(rowData) },
-				{ label: "Update History",         icon: "pi pi-history",   className: "action-menu-enable",   command: () => openUpdateHistoryDialog(rowData) },
-				{ separator: true },
-				{ label: "Delete Computer", icon: "pi pi-trash", className: "action-menu-delete", command: () => { setSelectedUser(rowData); setComputerDelDialog(true); } },
+				{ label: rowData.Name.replace(/\$$/, ""), className: "am-title", items: [
+					{ label: "View Details",  icon: "pi pi-desktop", className: "am-blue",   command: () => openComputerDetail(rowData) },
+					{ label: "Edit Computer", icon: "pi pi-pencil",  className: "am-violet", command: () => openEditComputer(rowData) },
+				] },
+				{ label: "Software", items: [
+					{ label: label("Install Software"), icon: "pi pi-box",  className: "am-green", disabled: blocked, command: () => openInstallSoftwareDialog(rowData) },
+					{ label: "View Installed Software", icon: "pi pi-list", className: "am-teal",  command: () => openInstalledSoftwareDialog(rowData) },
+				] },
+				{ label: "Windows Updates", items: [
+					{ label: "Scan for Updates", icon: "pi pi-search",  className: "am-sky",    command: () => openScanUpdatesDialog(rowData) },
+					{ label: "Update History",   icon: "pi pi-history", className: "am-indigo", command: () => openUpdateHistoryDialog(rowData) },
+				] },
+				{ label: "Power", items: [
+					{ label: label("Restart Computer"),  icon: "pi pi-refresh",   className: "am-amber",         disabled: blocked, command: () => openShutdownDialog(rowData, "restart") },
+					{ label: label("Shutdown Computer"), icon: "pi pi-power-off", className: "am-red am-danger", disabled: blocked, command: () => openShutdownDialog(rowData, "shutdown") },
+				] },
+				{ label: "Active Directory", items: [
+					{
+						label:     isActive ? "Disable Computer" : "Enable Computer",
+						icon:      isActive ? "pi pi-ban" : "pi pi-check-circle",
+						className: isActive ? "am-orange" : "am-green",
+						command:   () => toggleStatus(rowData),
+					},
+					{ label: "Reset Machine Account", icon: "pi pi-sync",    className: "am-pink",          command: () => { setSelectedUser(rowData); setComputerResetDialog(true); } },
+					{ label: "Move to OU",            icon: "pi pi-sitemap", className: "am-violet",        command: () => { setSelectedUser(rowData); setComputerMoveOu(""); setComputerMoveDialog(true); } },
+					{ label: "Delete Computer",       icon: "pi pi-trash",   className: "am-red am-danger", command: () => { setSelectedUser(rowData); setComputerDelDialog(true); } },
+				] },
 			];
 			flushSync(() => setComputerMenuItems(items));
-			computerActionMenuRef.current?.show(e);
+			showActionMenu(computerActionMenuRef.current, e);
 		};
 		return (
 			<div className="action-cell">
@@ -2030,6 +2059,7 @@ export default function AdminConsole() {
 					model={menuItems}
 					popup
 					ref={actionMenuRef}
+					onHide={closeActionMenu}
 					appendTo={document.body}
 					className="admin-action-menu"
 				/>
@@ -2038,6 +2068,7 @@ export default function AdminConsole() {
 					model={computerMenuItems}
 					popup
 					ref={computerActionMenuRef}
+					onHide={closeActionMenu}
 					appendTo={document.body}
 					className="admin-action-menu"
 				/>
@@ -2680,7 +2711,7 @@ export default function AdminConsole() {
 				header={
 					<div style={{ display: "flex", alignItems: "center", gap: 12 }}>
 						<span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.18)", fontSize: "1.2rem" }}>
-							<i className="pi pi-infinity" style={{ color: "#fff" }} />
+							<i className="pi pi-verified" style={{ color: "#fff" }} />
 						</span>
 						<span style={{ color: "#fff", fontWeight: 900 }}>Password Expiry Policy</span>
 					</div>
@@ -2702,7 +2733,7 @@ export default function AdminConsole() {
 				<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
 					<Button
 						label="Set Password to Never Expire"
-						icon="pi pi-infinity"
+						icon="pi pi-verified"
 						className="admin-save-btn"
 						style={{ background: "linear-gradient(135deg, #0284c7, #0369a1)" }}
 						onClick={() => handleTogglePwdExpiry(true)}
