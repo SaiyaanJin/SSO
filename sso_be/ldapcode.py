@@ -3902,7 +3902,7 @@ def admin_printers():
 import ipaddress as _ipaddress
 
 # User workstations. Anything outside this range is a critical PC/server and
-# is never contacted by the status poller.
+# only ever pinged by the status check: no login, no port is opened.
 _USER_PC_IP_MIN = _ipaddress.ip_address(os.getenv("SSO_USER_PC_IP_MIN", "10.3.101.51"))
 _USER_PC_IP_MAX = _ipaddress.ip_address(os.getenv("SSO_USER_PC_IP_MAX", "10.3.101.254"))
 # Last status check, persisted so the console shows it by default without
@@ -3983,16 +3983,21 @@ def _ping(ip: str, timeout_ms: int = 1000) -> bool:
 
 
 def _probe_computer_status(sam: str, dns_hostname: str) -> dict:
-    """Online + logged-on user for one computer. Never contacts IPs outside
-    the user-PC range."""
-    entry = {"Emp_id": sam, "IP": None, "Monitored": False, "Online": None, "User": None, "Error": None, "Hardware": None}
+    """Online + logged-on user for one computer. Outside the user-PC range the
+    only contact is an ICMP ping (PingOnly=True), so no reply means "off or
+    blocks ping", not certainly off."""
+    entry = {"Emp_id": sam, "IP": None, "Monitored": False, "PingOnly": False,
+             "Online": None, "User": None, "Error": None, "Hardware": None}
     ip = _resolve_ip(dns_hostname)
     entry["IP"] = ip
     if not ip:
         entry["Error"] = "No DNS record"
         return entry
     if not _is_user_pc_ip(ip):
-        return entry  # critical PC / server — not monitored
+        # critical PC / server: ping only, twice so one lost packet is not "down"
+        entry["Monitored"] = entry["PingOnly"] = True
+        entry["Online"] = _ping(ip) or _ping(ip, 2000)
+        return entry
     entry["Monitored"] = True
     winrm_up = _tcp_open(ip, _WINRM_PORT)
     entry["Online"] = winrm_up or _ping(ip) or _tcp_open(ip, 445)
@@ -4039,7 +4044,7 @@ def admin_computers_status():
     Without ?refresh=1 the last saved result is returned and no PC is
     contacted (empty list if no check has been run yet). With ?refresh=1 a
     new check runs and is saved. Only computers whose IP is in the user-PC
-    range are contacted; all others are returned with Monitored=false.
+    range are logged on to; all others (critical PCs, servers) are only pinged.
     """
     force = request.args.get("refresh") in ("1", "true")
     if not force:
@@ -4071,6 +4076,17 @@ def admin_computers_status():
 
         with ThreadPoolExecutor(max_workers=32) as pool:
             computers = list(pool.map(lambda t: _probe_computer_status(*t), targets))
+
+        # A ping cannot tell which of several accounts sharing an IP answered
+        # (stale DNS records), unlike the logon used for user PCs
+        by_ip = {}
+        for c in computers:
+            by_ip.setdefault(c["IP"], []).append(c["Emp_id"].rstrip("$"))
+        for c in computers:
+            if c["PingOnly"] and c["Online"] and len(by_ip[c["IP"]]) > 1:
+                others = [n for n in by_ip[c["IP"]] if n != c["Emp_id"].rstrip("$")]
+                c["Online"] = None
+                c["Error"] = f"{c['IP']} answers, but DNS also lists it for {', '.join(others)}"
 
         # Hardware does not change: keep the last known details of PCs that are
         # switched off or did not answer this time

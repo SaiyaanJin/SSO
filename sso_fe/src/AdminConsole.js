@@ -302,8 +302,8 @@ export default function AdminConsole() {
 
 	useEffect(() => { fetchComputerIps(); }, [fetchComputerIps]);
 
-	// Online / signed-in user status (user PCs only — the backend never
-	// contacts critical PCs). On load we only read the last saved result;
+	// Online state of every computer, and who is signed in to user PCs. The
+	// backend only pings servers and critical PCs, nothing more. On load we only read the last saved result;
 	// PCs are probed again only when "Refresh Status" is clicked (force=true).
 	const fetchComputerStatus = useCallback(async (force = false) => {
 		setStatusLoading(true);
@@ -313,7 +313,11 @@ export default function AdminConsole() {
 			(res.data.computers || []).forEach(c => { map[c.Emp_id] = c; });
 			setComputerStatus(map);
 			setStatusCheckedAt(res.data.checked_at ? new Date(res.data.checked_at) : null);
-			if (force) toast("success", "Status Refreshed", `${(res.data.computers || []).filter(c => c.Online).length} user PCs online`);
+			if (force) toast("success", "Status Refreshed", (() => {
+				const on = (res.data.computers || []).filter(c => c.Online);
+				const servers = on.filter(c => c.PingOnly).length;
+				return `${on.length - servers} user PCs and ${servers} servers / critical PCs online`;
+			})());
 		} catch (err) {
 			if (err.response?.status === 401 || err.response?.status === 403) {
 				navigate("/dashboard");
@@ -348,6 +352,7 @@ export default function AdminConsole() {
 				IP: computerIps[c.Emp_id],
 				Online: st ? st.Online : undefined,          // true | false | null (unknown) | undefined (not loaded)
 				Monitored: st ? st.Monitored : undefined,
+				PingOnly: !!st?.PingOnly,                    // server / critical PC: pinged, never logged on to
 				StatusError: st ? st.Error : null,
 				LoggedOnUser: st ? st.User : null,
 			};
@@ -377,12 +382,13 @@ export default function AdminConsole() {
 		const name = c.Name || "";
 		let online;
 		if (c.Online === undefined)       online = statusLoading ? "Checking… Not checked" : "Not checked";
-		else if (c.Monitored === false)   online = "Not monitored";
+		else if (c.Monitored === false)   online = "Not checked";
 		else if (c.Online === null)       online = "Unknown";
+		else if (c.PingOnly && !c.Online) online = "No reply Offline";
 		else                              online = c.Online ? "Online" : "Offline";
 
 		let signedIn = [];
-		if (!c.Online)                    signedIn = ["—"];
+		if (!c.Online || c.PingOnly)      signedIn = ["—"];
 		else if (!c.LoggedOnUser)         signedIn = [c.StatusError || "No one signed in"];
 		else signedIn = c.LoggedOnUser.split(", ").flatMap(id => {
 			const nm = userNameById.get(id.toLowerCase());
@@ -437,6 +443,8 @@ export default function AdminConsole() {
 			case "online":   return c.Online === true;
 			case "offline":  return c.Online === false;
 			case "critical": return !!c.IP && !isUserPcIp(c.IP);
+			case "criticalon":  return c.PingOnly && c.Online === true;
+			case "criticaloff": return c.PingOnly && c.Online === false;
 			default:         return true;
 		}
 	});
@@ -1394,6 +1402,8 @@ export default function AdminConsole() {
 	const userPcComputers   = computerAccounts.filter(c => isUserPcIp(c.IP)).length;
 	const criticalComputers = computerAccounts.filter(c => c.IP && !isUserPcIp(c.IP)).length;
 	const onlineComputers   = computerAccounts.filter(c => c.Online === true).length;
+	const criticalOnline    = computerAccounts.filter(c => c.PingOnly && c.Online === true).length;
+	const criticalNoReply   = computerAccounts.filter(c => c.PingOnly && c.Online === false).length;
 	const offlineComputers  = computerAccounts.filter(c => c.Online === false).length;
 
 	// ── Computer action handlers ─────────────────────────────────────────
@@ -1462,18 +1472,21 @@ export default function AdminConsole() {
 			return <span className="pc-online pc-online--loading" title="Click Refresh Status to check">{statusLoading ? "Checking…" : "Not checked"}</span>;
 		}
 		if (rowData.Monitored === false) {
-			return <span className="pc-online pc-online--na" title="Critical PC / server — not polled">Not monitored</span>;
+			return <span className="pc-online pc-online--na" title={rowData.StatusError || "Click Refresh Status to check"}>Not checked</span>;
 		}
 		if (rowData.Online === null) {
 			return <span className="pc-online pc-online--unknown" title={rowData.StatusError || ""}>Unknown</span>;
 		}
+		if (rowData.PingOnly && !rowData.Online) {
+			return <span className="pc-online pc-online--unknown" title="No answer to ping: it is switched off, unreachable, or its firewall blocks ping">No reply</span>;
+		}
 		return rowData.Online
-			? <span className="pc-online pc-online--on"><span className="pc-online__dot" />Online</span>
+			? <span className="pc-online pc-online--on" title={rowData.PingOnly ? "Answers ping" : undefined}><span className="pc-online__dot" />Online</span>
 			: <span className="pc-online pc-online--off"><span className="pc-online__dot" />Offline</span>;
 	};
 
 	const loggedOnUserBody = (rowData) => {
-		if (!rowData.Online) return <span style={{ color: "#94a3b8" }}>—</span>;
+		if (!rowData.Online || rowData.PingOnly) return <span style={{ color: "#94a3b8" }} title={rowData.PingOnly ? "Not checked on servers and critical PCs" : undefined}>—</span>;
 		if (!rowData.LoggedOnUser) {
 			return rowData.StatusError
 				? <span style={{ fontSize: "0.78rem", color: "#b45309" }} title={rowData.StatusError}>{rowData.StatusError}</span>
@@ -1760,8 +1773,10 @@ export default function AdminConsole() {
 					{ key: "disabled", label: "Disabled", count: disabledComputers },
 					{ key: "userpcs",  label: "User PCs", count: userPcComputers },
 					{ key: "online",   label: "Online",   count: onlineComputers },
-					{ key: "offline",  label: "Offline",  count: offlineComputers },
+					{ key: "offline",  label: "Offline / No reply", count: offlineComputers },
 					{ key: "critical", label: "Critical / Servers", count: criticalComputers },
+					{ key: "criticalon",  label: "Servers Online",   count: criticalOnline },
+					{ key: "criticaloff", label: "Servers No Reply", count: criticalNoReply },
 				]).map(f => (
 					<button key={f.key} type="button"
 						className={`admin-qf-pill admin-qf--${f.key} ${quickFilter === f.key ? "admin-qf-pill--active" : ""}`}
@@ -1796,8 +1811,8 @@ export default function AdminConsole() {
 		expired:  { icon: "pi-times-circle", text: "No expired passwords — all clear!",               good: true },
 		userpcs:  { icon: "pi-user",         text: ipsResolvedAt ? "No computers with an IP in 10.3.101.51 – 10.3.101.254." : "Resolving IP addresses…" },
 		critical: { icon: "pi-server",       text: ipsResolvedAt ? "No critical PCs / servers found." : "Resolving IP addresses…" },
-		online:   { icon: "pi-wifi",         text: statusCheckedAt ? "No user PCs are online right now." : "Checking which PCs are online…" },
-		offline:  { icon: "pi-power-off",    text: statusCheckedAt ? "All monitored user PCs are online." : "Checking which PCs are online…", good: !!statusCheckedAt },
+		online:   { icon: "pi-wifi",         text: statusCheckedAt ? "No computers are online right now." : "Checking which PCs are online…" },
+		offline:  { icon: "pi-power-off",    text: statusCheckedAt ? "Every computer checked is online." : "Checking which PCs are online…", good: !!statusCheckedAt },
 	};
 	const em = emptyMessages[quickFilter] || emptyMessages.all;
 	const emptyMessage = (
@@ -1959,8 +1974,10 @@ export default function AdminConsole() {
 										expired:  "Password expired",
 										userpcs:  "User PCs (10.3.101.51 – .254)",
 										critical: "Critical PCs / servers",
-										online:   "Online user PCs",
-										offline:  "Offline user PCs",
+										criticalon:  "Servers / critical PCs online",
+										criticaloff: "Servers / critical PCs not replying to ping",
+										online:   "Online computers",
+										offline:  "Offline or not replying",
 									}[quickFilter]}
 									<button type="button" className="admin-filter-crumb__clear" onClick={() => setQuickFilter("all")} title="Clear filter">
 										<i className="pi pi-times" />
@@ -1995,7 +2012,7 @@ export default function AdminConsole() {
 									? `Online status as of ${statusCheckedAt.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`
 									: "Online status never checked — click Refresh Status"}
 						</span>
-						<button className="software-refresh-btn" onClick={() => fetchComputerStatus(true)} disabled={statusLoading} title="Re-check online state and signed-in users (user PCs only)">
+						<button className="software-refresh-btn" onClick={() => fetchComputerStatus(true)} disabled={statusLoading} title="Re-check which computers are online, and who is signed in to user PCs. Servers and critical PCs are only pinged.">
 							<i className={`pi ${statusLoading ? "pi-spin pi-spinner" : "pi-wifi"}`} /> {statusLoading ? "Checking…" : "Refresh Status"}
 						</button>
 					</div>
