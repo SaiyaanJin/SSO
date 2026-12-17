@@ -18,6 +18,7 @@ from flask import Flask, Response, copy_current_request_context, jsonify, reques
 from flask_cors import CORS
 from ldap.filter import escape_filter_chars
 from mail_config import send_mail
+from sessions import SessionStore
 
 
 logging.basicConfig(
@@ -48,7 +49,10 @@ class Settings:
     frontend_secret: str = _required_secret("SSO_FRONTEND_SECRET")
     login_token_secret: str = _required_secret("SSO_LOGIN_TOKEN_SECRET")
     final_token_secret: str = _required_secret("SSO_FINAL_TOKEN_SECRET")
-    session_hours: int = int(os.getenv("SSO_SESSION_HOURS", "5"))
+    # A session ends after this long without activity
+    session_hours: float = float(os.getenv("SSO_SESSION_HOURS", "1"))
+    # Only pages of these sites may use the refresh cookie (comma separated)
+    app_origins: str = os.getenv("SSO_APP_ORIGINS", "https://sso.erldc.in")
     ldap_timeout_seconds: int = int(os.getenv("SSO_LDAP_TIMEOUT_SECONDS", "5"))
     cors_origins: str = os.getenv("SSO_CORS_ORIGINS", "*")
     debug: bool = os.getenv("SSO_DEBUG", "false").lower() == "true"
@@ -63,11 +67,10 @@ settings = Settings()
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": settings.cors_origins}})
 
-logged_out_users = set()
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace_data")
+os.makedirs(DATA_DIR, exist_ok=True)
 
-# Session tracking for user monitoring
-active_sessions_lock = threading.Lock()
-active_sessions = {}  # { username: exp }
+session_store = SessionStore(os.path.join(DATA_DIR, "sessions.db"), settings.session_hours * 3600)
 
 # In-memory OTP store: { username: { otp, email, expires_at, created_at, attempts } }
 otp_store = {}
@@ -332,8 +335,95 @@ def invalid_login_token(username="", reason="Login Failed"):
     return jsonify({"Token": encode_token(payload, settings.login_token_secret)})
 
 
-def decode_login_token(token):
-    return jwt.decode(token, settings.login_token_secret, algorithms=["HS256"])
+def make_session_token(session):
+    """Access token for a live session; it expires when the session would."""
+    claims = session["claims"]
+    payload = make_login_payload(True, session["username"], claims["Department"],
+                                 claims["Person_Name"], claims["Email"])
+    payload["exp"] = int(session["expires"])
+    payload["sid"] = session["sid"]
+    return encode_token(payload, settings.login_token_secret)
+
+
+class SessionEnded(jwt.InvalidTokenError):
+    """The token is genuine but its session was ended or never existed."""
+
+
+def decode_login_token(token, active=False):
+    """Claims of a login token whose session is still alive, else a
+    jwt.InvalidTokenError. The session decides, not the signature alone, so
+    logout works at once and a token made up outside this server is refused.
+
+    active=True is for /verify: other applications keep the token they were
+    opened with, so its own expiry is ignored while the session lives, and
+    the check counts as activity."""
+    decoded = jwt.decode(token, settings.login_token_secret, algorithms=["HS256"],
+                         options={"verify_exp": not active})
+    if not decoded.get("Login"):
+        return decoded
+    session = session_store.get(str(decoded.get("sid") or ""), active=active)
+    if not session or session["username"] != decoded.get("User"):
+        if decoded.get("exp", 0) <= time.time():
+            raise jwt.ExpiredSignatureError("Session expired")
+        raise SessionEnded("Session ended")
+    decoded.update(session["claims"])  # department as last read from AD
+    return decoded
+
+
+_REFRESH_COOKIE = "sso_refresh"
+_REFRESH_COOKIE_PATH = "/token"
+_ACCOUNT_CHECK_SECONDS = 300
+
+
+def _app_origins():
+    return {o.strip().rstrip("/").lower() for o in settings.app_origins.split(",") if o.strip()}
+
+
+def _set_refresh_cookie(response, token):
+    response.set_cookie(_REFRESH_COOKIE, token, httponly=True, secure=True, samesite="Strict",
+                        path=_REFRESH_COOKIE_PATH, max_age=int(session_store.idle_seconds))
+    return response
+
+
+def _clear_refresh_cookie(response):
+    response.delete_cookie(_REFRESH_COOKIE, path=_REFRESH_COOKIE_PATH, httponly=True, secure=True,
+                           samesite="Strict")
+    return response
+
+
+def _filetime_to_unix(value):
+    return int(value) / 10_000_000 - 11_644_473_600
+
+
+def _current_account_claims(username, session_created):
+    """Claims of the user as Active Directory has them now, or None if the
+    session must end: account gone, disabled or expired, or its password was
+    changed after signing in. Raises ldap.LDAPError if AD does not answer."""
+    conn = admin_ldap_connection()
+    try:
+        result = conn.search_s(settings.ldap_base_dn, ldap.SCOPE_SUBTREE, user_filter(username),
+                               ["cn", "mail", "userAccountControl", "accountExpires", "pwdLastSet"])
+    finally:
+        conn.unbind_s()
+    record = next((item for item in result if item and item[0]), None)
+    if not record:
+        return None
+    dn, attrs = record
+    if int(first_attr(attrs, "userAccountControl", "0")) & 2:
+        return None
+    expires = int(first_attr(attrs, "accountExpires", "0"))
+    if expires not in (0, 0x7FFFFFFFFFFFFFFF) and _filetime_to_unix(expires) < time.time():
+        return None
+    # A minute of slack for clocks that differ
+    if _filetime_to_unix(first_attr(attrs, "pwdLastSet", "0")) > session_created + 60:
+        return None
+    return _account_claims(dn, attrs)
+
+
+def _account_claims(dn, attrs):
+    return {"Department": department_name_from_dn(dn),
+            "Person_Name": first_attr(attrs, "cn") or dn.split(",", 1)[0][3:],
+            "Email": format_mail(attrs)}
 
 
 def require_login_token(view):
@@ -350,8 +440,6 @@ def require_login_token(view):
             return json_error("Bad token", 401)
         if not decoded.get("Login"):
             return json_error(decoded.get("Reason", "Login failed"), 401)
-        if decoded.get("User") in logged_out_users:
-            return json_error("User has logout", 401)
         request.sso_user = decoded
         return view(*args, **kwargs)
 
@@ -362,6 +450,10 @@ def require_login_token(view):
 def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Cache-Control", "no-store")
+    # Let only our own site send and receive the refresh cookie
+    if (request.path in ("/token", "/token/refresh", "/logout")
+            and request.headers.get("Origin", "").lower() in _app_origins()):
+        response.headers["Access-Control-Allow-Credentials"] = "true"
     return response
 
 
@@ -474,15 +566,9 @@ def token():
             return invalid_login_token(username, "User not found")
 
         dn, attrs = user_record
-        department = department_name_from_dn(dn)
-        person_name = first_attr(attrs, "cn") or dn.split(",", 1)[0][3:]
-        email = format_mail(attrs)
-        payload = make_login_payload(True, username, department, person_name, email)
-        logged_out_users.discard(username)
-        with active_sessions_lock:
-            active_sessions[username] = payload["exp"]
+        session, refresh_token = session_store.create(username, _account_claims(dn, attrs))
         logger.info("Successful login for %s", username)
-        return jsonify({"Token": encode_token(payload, settings.login_token_secret)})
+        return _set_refresh_cookie(jsonify({"Token": make_session_token(session)}), refresh_token)
     except ldap.INVALID_CREDENTIALS:
         logger.info("Invalid credentials for %s", username)
         return invalid_login_token(username, "Login Failed")
@@ -496,6 +582,41 @@ def token():
             pass
 
 
+@app.route("/token/refresh", methods=["POST"])
+def refresh_login_token():
+    """New access token for the session of the refresh cookie.
+
+    Body (JSON): active : bool — the user did something since the last call.
+    Only then does the idle time start again; otherwise the new token just
+    covers what is left of the session (it may have been used in another app).
+    """
+    origin = request.headers.get("Origin")
+    if origin and origin.lower() not in _app_origins():
+        return json_error("Not allowed from this site", 403)
+    body = request.get_json(silent=True) or {}
+    session, new_token = session_store.refresh(request.cookies.get(_REFRESH_COOKIE, ""),
+                                               body.get("active") is True)
+    if not session:
+        if new_token == "reused":
+            logger.warning("A used refresh token was sent again from %s: session ended", request.remote_addr)
+        return _clear_refresh_cookie(json_error("Session expired", 401))
+
+    # A session can now last all day, so ask AD again whether it still may
+    if time.time() - session["checked"] >= _ACCOUNT_CHECK_SECONDS:
+        try:
+            claims = _current_account_claims(session["username"], session["created"])
+        except ldap.LDAPError as exc:
+            logger.warning("Could not re-check account %s: %s", session["username"], exc)
+        else:
+            if not claims:
+                session_store.end(session["sid"])
+                logger.info("Session of %s ended: account disabled, expired or password changed",
+                            session["username"])
+                return _clear_refresh_cookie(json_error("Session expired", 401))
+            session = session_store.update_claims(session["sid"], claims) or session
+    return _set_refresh_cookie(jsonify({"Token": make_session_token(session)}), new_token)
+
+
 @app.route("/verify", methods=["GET", "POST"])
 def verify():
     token_value = request.headers.get("Token")
@@ -503,19 +624,19 @@ def verify():
         return jsonify("Bad Token"), 401
 
     try:
-        decoded_jwt = decode_login_token(token_value)
+        decoded_jwt = decode_login_token(token_value, active=True)
     except jwt.ExpiredSignatureError:
         final_token = encode_token(
             {"Login": False, "Reason": "Session Expired"},
             settings.final_token_secret,
         )
         return jsonify({"Final_Token": final_token}), 401
+    except SessionEnded:
+        return jsonify("User has logout"), 401
     except jwt.InvalidTokenError:
         return jsonify("Bad Token"), 401
 
     user = decoded_jwt.get("User")
-    if user in logged_out_users:
-        return jsonify("User has logout"), 401
 
     if decoded_jwt.get("Login"):
         final_payload = {
@@ -527,9 +648,6 @@ def verify():
             "iat": int(time.time()),
             "jti": uuid.uuid4().hex,
         }
-        if user:
-            with active_sessions_lock:
-                active_sessions[user] = decoded_jwt.get("exp", time.time() + settings.session_hours * 3600)
     else:
         final_payload = {"Login": False, "Reason": "Login Failed"}
 
@@ -553,13 +671,11 @@ def logout():
     except jwt.InvalidTokenError:
         return json_error("Bad token", 401)
 
-    user = logout_data.get("User")
-    if user:
-        logged_out_users.add(user)
-        with active_sessions_lock:
-            active_sessions.pop(user, None)
-        logger.info("Logged out %s", user)
-    return jsonify({"status": "logged_out"})
+    session = session_store.get(str(logout_data.get("sid") or ""))
+    if session:
+        session_store.end_user(session["username"])
+        logger.info("Logged out %s", session["username"])
+    return _clear_refresh_cookie(jsonify({"status": "logged_out"}))
 
 
 @app.route("/me", methods=["GET"])
@@ -578,12 +694,7 @@ def me():
 
 
 def get_active_users():
-    now = time.time()
-    with active_sessions_lock:
-        expired = [u for u, exp in active_sessions.items() if exp < now]
-        for u in expired:
-            active_sessions.pop(u, None)
-        return list(active_sessions.keys())
+    return list(session_store.active_users())
 
 
 @app.route("/active-users", methods=["GET"])
@@ -1264,8 +1375,6 @@ def require_it_admin(view):
             return json_error("Bad token", 401)
         if not decoded.get("Login"):
             return json_error(decoded.get("Reason", "Login failed"), 401)
-        if decoded.get("User") in logged_out_users:
-            return json_error("User has logout", 401)
         if decoded.get("Department") != "Information Technology (IT)":
             return json_error("Forbidden: IT Admin access required", 403)
         request.sso_user = decoded
@@ -2599,11 +2708,6 @@ def admin_export_csv():
             except: pass
 
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace_data")
-if not os.path.exists(DATA_DIR):
-    os.makedirs(DATA_DIR)
-
-
 def _read_json_file(filename):
     import json
     filepath = os.path.join(DATA_DIR, filename)
@@ -3551,19 +3655,14 @@ def admin_modify_computer(samaccount):
 def admin_active_sessions():
     """Return all currently active SSO sessions with expiry timestamps."""
     now = time.time()
-    with active_sessions_lock:
-        # Prune expired first
-        expired = [u for u, exp in active_sessions.items() if exp < now]
-        for u in expired:
-            active_sessions.pop(u, None)
-        sessions = [
-            {
-                "username": u,
-                "expires_at": int(exp),
-                "expires_in_minutes": max(int((exp - now) / 60), 0),
-            }
-            for u, exp in active_sessions.items()
-        ]
+    sessions = [
+        {
+            "username": u,
+            "expires_at": int(exp),
+            "expires_in_minutes": max(int((exp - now) / 60), 0),
+        }
+        for u, exp in session_store.active_users().items()
+    ]
     sessions.sort(key=lambda s: -s["expires_in_minutes"])
     return jsonify({"count": len(sessions), "sessions": sessions})
 
@@ -3572,9 +3671,7 @@ def admin_active_sessions():
 @require_it_admin
 def admin_kick_session(username):
     """Force-logout a user by invalidating their SSO session."""
-    logged_out_users.add(username)
-    with active_sessions_lock:
-        active_sessions.pop(username, None)
+    session_store.end_user(username)
     performer = _performer_from_request()
     logger.info("Session kicked for %s by %s", username, performer["id"])
     _send_audit_email(

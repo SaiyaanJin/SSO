@@ -6,6 +6,7 @@ import GILogo from "./staticFiles/GILogo.png";
 import { ThemeToggle } from "./components/ThemeContext.js";
 import "./LoginPage.css";
 import NightSky from "./components/NightSky.js";
+import { canRenew, clearSessionEnded, sessionHasEnded, storeToken } from "./session.js";
 
 const SSO_API = "https://sso.erldc.in:5000";
 const PASSWORD_EXPIRY_WARNING_DAYS = 7;
@@ -17,7 +18,9 @@ function LoginApp() {
 	const [user, setUser] = useState(() => localStorage.getItem(REMEMBER_KEY) || "");
 	const [rememberUser, setRememberUser] = useState(() => !!localStorage.getItem(REMEMBER_KEY));
 	const [isLoading, setIsLoading] = useState(false);
-	const [errorMessage, setErrorMessage] = useState("");
+	const [errorMessage, setErrorMessage] = useState(() => (
+		sessionHasEnded() ? "Your session ended after an hour without activity. Please sign in again." : ""
+	));
 	const [showPassword, setShowPassword] = useState(false);
 	const [capsLock, setCapsLock] = useState(false);
 
@@ -37,6 +40,8 @@ function LoginApp() {
 		if (e.getModifierState) setCapsLock(e.getModifierState("CapsLock"));
 	};
 
+
+	useEffect(() => { clearSessionEnded(); }, []);
 
 	useEffect(() => {
 		const token = localStorage.getItem("token");
@@ -117,7 +122,7 @@ function LoginApp() {
 			);
 			const response = await axios.post(`${SSO_API}/token`, {
 				headers: { token: jwt },
-			});
+			}, { withCredentials: canRenew }); // to receive the refresh cookie
 			const decoded = jwt_decode(response.data.Token);
 
 			if (decoded.Login) {
@@ -130,7 +135,7 @@ function LoginApp() {
 					setExpiryWarning({ daysRemaining: daysLeft });
 					setExpiryChecked(true);
 				} else {
-					localStorage.setItem("token", token);
+					storeToken(token);
 					axios.post(`${SSO_API}/site-visits/increment`).catch(() => {});
 					navigate("/dashboard");
 				}
@@ -148,7 +153,7 @@ function LoginApp() {
 	/** User acknowledges warning and proceeds to dashboard anyway. */
 	const handleProceedToDashboard = () => {
 		if (pendingToken) {
-			localStorage.setItem("token", pendingToken);
+			storeToken(pendingToken);
 			axios.post(`${SSO_API}/site-visits/increment`).catch(() => {});
 			navigate("/dashboard");
 		}
@@ -195,7 +200,7 @@ function LoginApp() {
 						</span>
 						<span>
 							<i className="pi pi-clock" aria-hidden="true" />
-							5 hr session
+							1 hr idle sign-out
 						</span>
 						<span>
 							<i className="pi pi-lock" aria-hidden="true" />

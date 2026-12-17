@@ -14,6 +14,7 @@ import { Toast } from "primereact/toast";
 import { FilterMatchMode } from "primereact/api";
 import GILogo from "./staticFiles/GILogo.png";
 import NightSky from "./components/NightSky.js";
+import { signOut } from "./session.js";
 import "./AdminConsole.css";
 import "./actionMenu.css";
 import { DEVICE_TYPES, getDeviceType } from "./deviceType";
@@ -1887,7 +1888,7 @@ export default function AdminConsole() {
 						className="dashboard-logout dashboard-logout--nav"
 						icon="pi pi-sign-out"
 						label="Logout"
-						onClick={() => { localStorage.removeItem("token"); navigate("/"); }}
+						onClick={() => signOut().finally(() => navigate("/"))}
 					/>
 				</div>
 			</nav>

@@ -15,12 +15,13 @@ import GILogo from "./staticFiles/GILogo.png";
 import "./cssFiles/ButtonDemo.css";
 import "./Dashboard.css";
 import NightSky from "./components/NightSky.js";
+import { onTokenChange, renewSession, sessionTimeLeft, signOut } from "./session.js";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import hrdEmployeeData from "./hrdEmployeeData.json";
 const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, HeadingLevel, BorderStyle } = require("docx");
 
-const SESSION_DURATION_MS = 5 * 60 * 60 * 1000;
+const SESSION_DURATION_MS = 60 * 60 * 1000;
 const HRD_REGION_ORDER = ["NLDC", "NRLDC", "WRLDC", "SRLDC", "ERLDC", "NERLDC", "CC"];
 
 const formatCountdown = (totalSeconds) => {
@@ -1122,14 +1123,7 @@ export default function Dashboard() {
 	};
 
 	const onClickLogout = useCallback(() => {
-		axios
-			.post("https://sso.erldc.in:5000/logout", {
-				headers: { token: localStorage["token"] },
-			})
-			.finally(() => {
-				localStorage.removeItem("token");
-				navigate("/");
-			});
+		signOut().finally(() => navigate("/"));
 	}, [navigate]);
 
 	useEffect(() => {
@@ -1142,9 +1136,6 @@ export default function Dashboard() {
 
 		try {
 			const decoded = jwt_decode(token);
-			const tokenDate = new Date(decoded.Token_Time);
-			const expiresAt = new Date(tokenDate.getTime() + SESSION_DURATION_MS);
-			const sessionAgeInMs = new Date() - tokenDate;
 
 			if (!decoded.Login) {
 				localStorage.removeItem("token");
@@ -1152,15 +1143,10 @@ export default function Dashboard() {
 				return;
 			}
 
-			if (sessionAgeInMs > SESSION_DURATION_MS) {
-				onClickLogout();
-				return;
-			}
-
 			setUserDepartment(decoded.Department);
 			setUserName(typeof decoded.Person_Name === "string" ? decoded.Person_Name : typeof decoded.Name === "string" ? decoded.Name : "");
 			setCurrentUserId(decoded.User || "");
-			setSessionExpiresAt(expiresAt);
+			setSessionExpiresAt(new Date(Date.now() + sessionTimeLeft()));
 			setIsCheckingSession(false);
 
 			// Fetch workspace data from backend
@@ -1191,7 +1177,18 @@ export default function Dashboard() {
 			localStorage.removeItem("token");
 			navigate("/");
 		}
-	}, [navigate, onClickLogout]);
+	}, [navigate]);
+
+	// The session was renewed: start the countdown again and drop the warning
+	useEffect(() => onTokenChange(() => {
+		const left = sessionTimeLeft();
+		if (!left) return;
+		setSessionExpiresAt(new Date(Date.now() + left));
+		if (left > SESSION_WARNING_THRESHOLD * 1000) {
+			sessionWarnedRef.current = false;
+			setShowSessionWarning(false);
+		}
+	}), []);
 
 	useEffect(() => {
 		const timerId = window.setInterval(() => {
@@ -1308,11 +1305,6 @@ export default function Dashboard() {
 			return;
 		}
 
-		if (sessionExpiresAt.getTime() <= now.getTime()) {
-			onClickLogout();
-			return;
-		}
-
 		// Compute inline to avoid TDZ — remainingSessionSeconds useMemo is declared later
 		const secsLeft = Math.max(0, Math.floor((sessionExpiresAt.getTime() - now.getTime()) / 1000));
 
@@ -1321,7 +1313,7 @@ export default function Dashboard() {
 			sessionWarnedRef.current = true;
 			setShowSessionWarning(true);
 		}
-	}, [isCheckingSession, now, onClickLogout, sessionExpiresAt]);
+	}, [isCheckingSession, now, sessionExpiresAt]);
 
 	const categories = useMemo(
 		() => ["All", ...Array.from(new Set(allApplications.map((app) => app.category)))],
@@ -1713,10 +1705,10 @@ export default function Dashboard() {
 			>
 				<div className="session-warn-body">
 					<div className="session-warn-countdown">{sessionCountdown}</div>
-					<p>Your session will expire soon. Any unsaved work may be lost.</p>
+					<p>You have been inactive for a while and will be signed out soon. Any unsaved work may be lost.</p>
 					<div className="session-warn-actions">
 						<button type="button" className="session-warn-btn session-warn-btn--stay"
-							onClick={() => setShowSessionWarning(false)}>
+							onClick={() => { setShowSessionWarning(false); renewSession(true); }}>
 							<i className="pi pi-check" /> Stay Logged In
 						</button>
 						<button type="button" className="session-warn-btn session-warn-btn--logout"
