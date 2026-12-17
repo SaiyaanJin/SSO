@@ -20,7 +20,7 @@
 param(
     [PSCredential]$Credential,
     # Use the same domain admin account the SSO backend uses
-    # (env vars -> sso_be/.env -> ldapcode.py defaults). Never printed.
+    # (env vars -> sso_be/.env; only the user name has a default in ldapcode.py). Never printed.
     [switch]$UseBackendCredential,
     # Only these user-PC IPs instead of sweeping the whole range
     [string[]]$Target,

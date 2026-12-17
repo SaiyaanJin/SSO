@@ -27,6 +27,15 @@ logging.basicConfig(
 logger = logging.getLogger("sso_backend")
 
 
+def _required_secret(name: str) -> str:
+    """A secret from the environment or sso_be/.env (loaded by mail_config).
+    There is no default on purpose: never write a secret in this file."""
+    value = os.getenv(name, "")
+    if not value or value == "change-me":
+        raise RuntimeError(f"{name} is not set. Add it to sso_be/.env (see .env.example).")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     ldap_uri: str = os.getenv("SSO_LDAP_URI", "ldap://10.3.110.120")
@@ -34,18 +43,17 @@ class Settings:
     ldap_domain: str = os.getenv("SSO_LDAP_DOMAIN", "erldc")
     ldap_upn_domain: str = os.getenv("SSO_LDAP_UPN_DOMAIN", "erldc.net")
     ldap_admin_user: str = os.getenv("SSO_LDAP_ADMIN_USER", "erldc\\ssoadmin")
-    ldap_admin_password: str = os.getenv("SSO_LDAP_ADMIN_PASSWORD", "REMOVED_SECRET")
-    employee_api_key: str = os.getenv("SSO_EMPLOYEE_API_KEY", "Sanju8@92")
-    frontend_secret: str = os.getenv("SSO_FRONTEND_SECRET", "frontendss0@posoco")
-    login_token_secret: str = os.getenv("SSO_LOGIN_TOKEN_SECRET", "it@posoco")
-    final_token_secret: str = os.getenv("SSO_FINAL_TOKEN_SECRET", "erldc1t@posoco")
+    ldap_admin_password: str = _required_secret("SSO_LDAP_ADMIN_PASSWORD")
+    employee_api_key: str = _required_secret("SSO_EMPLOYEE_API_KEY")
+    frontend_secret: str = _required_secret("SSO_FRONTEND_SECRET")
+    login_token_secret: str = _required_secret("SSO_LOGIN_TOKEN_SECRET")
+    final_token_secret: str = _required_secret("SSO_FINAL_TOKEN_SECRET")
     session_hours: int = int(os.getenv("SSO_SESSION_HOURS", "5"))
     ldap_timeout_seconds: int = int(os.getenv("SSO_LDAP_TIMEOUT_SECONDS", "5"))
     cors_origins: str = os.getenv("SSO_CORS_ORIGINS", "*")
     debug: bool = os.getenv("SSO_DEBUG", "false").lower() == "true"
     mail_server: str = os.getenv("SSO_MAIL_SERVER", "mail.grid-india.in")
     mail_user: str = os.getenv("SSO_MAIL_USER", "nldc\\erldcnotifications")
-    mail_password: str = os.getenv("SSO_MAIL_PASSWORD", "Sanju@761977!")
     mail_from: str = os.getenv("SSO_MAIL_FROM", "erldcnotifications@grid-india.in")
     otp_expiry_seconds: int = int(os.getenv("SSO_OTP_EXPIRY_SECONDS", "600"))
     otp_cooldown_seconds: int = int(os.getenv("SSO_OTP_COOLDOWN_SECONDS", "60"))
