@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Send, AlertTriangle, Paperclip, X, Calendar, User, Phone, MapPin, UploadCloud, CheckCircle2, Home, Plane, Sparkles, FileText, Pencil, ShieldCheck } from "lucide-react";
 import { leaveApi } from "./api";
 import DateRangeCalendar from "./DateRangeCalendar";
+import LeaveImpact from "./LeaveImpact";
+import { useHolidays } from "./useHolidays";
 
 const DAY_TYPE_OPTIONS = [
 	{ label: "Full Day", value: "FULL" },
@@ -17,12 +19,13 @@ const REASON_PRESETS = [
 	"Domestic Emergency",
 ];
 
-export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editingApplication, onCancelEdit }) {
+export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editingApplication, onCancelEdit, initialDates }) {
 	const [leaveTypes, setLeaveTypes] = useState([]);
 	const [leaveTypeId, setLeaveTypeId] = useState("");
 	const [locationType, setLocationType] = useState("STATION"); // "STATION" | "OUTSTATION"
-	const [fromDate, setFromDate] = useState("");
-	const [toDate, setToDate] = useState("");
+	const holidays = useHolidays();
+	const [fromDate, setFromDate] = useState(initialDates?.from || "");
+	const [toDate, setToDate] = useState(initialDates?.to || "");
 	const [dayType, setDayType] = useState("FULL");
 	const [reason, setReason] = useState("");
 	const [contactNumber, setContactNumber] = useState("");
@@ -62,12 +65,21 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 	useEffect(() => {
 		if (!fromDate || !toDate || fromDate > toDate) {
 			setTotalDays(null);
-			return;
+			return undefined;
 		}
+		let active = true; // ignore the answer for dates that have since changed
 		leaveApi.calculateDays({ from_date: fromDate, to_date: toDate, day_type: dayType })
-			.then((res) => setTotalDays(res.total_days))
-			.catch(() => setTotalDays(null));
+			.then((res) => { if (active) setTotalDays(res.total_days); })
+			.catch(() => { if (active) setTotalDays(null); });
+		return () => { active = false; };
 	}, [fromDate, toDate, dayType]);
+
+	// Bring the first problem into view: the submit button is far below the fields
+	useEffect(() => {
+		if (!conflictMsg && Object.keys(errors).length === 0) return;
+		document.querySelector(".lv-form-panel .lv-alert--conflict, .lv-form-panel .lv-field-error")
+			?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+	}, [errors, conflictMsg]);
 
 	const selectedType = leaveTypes.find((t) => t.id === Number(leaveTypeId));
 
@@ -163,7 +175,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 	};
 
 	return (
-		<div className="lv-panel" style={{ maxWidth: 920, margin: "0 auto" }}>
+		<div className="lv-panel lv-form-panel" style={{ maxWidth: 920, margin: "0 auto" }}>
 			<div className="lv-panel__head">
 				<h2>
 					{editingApplication ? <Pencil size={20} /> : <Calendar size={20} />}
@@ -204,7 +216,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 			</div>
 
 			{conflictMsg && (
-				<div className="lv-alert lv-alert--warning" style={{ marginBottom: 20 }}>
+				<div className="lv-alert lv-alert--warning lv-alert--conflict" role="alert" style={{ marginBottom: 20 }}>
 					<AlertTriangle size={18} /> {conflictMsg}
 				</div>
 			)}
@@ -268,11 +280,19 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 				</div>
 
 				<div className="lv-field lv-field--full">
-					<DateRangeCalendar
-						fromDate={fromDate}
-						toDate={toDate}
-						onChange={({ from, to }) => { setFromDate(from); setToDate(to); }}
-					/>
+					<div className="lv-date-step">
+						<DateRangeCalendar
+							fromDate={fromDate}
+							toDate={toDate}
+							onChange={({ from, to }) => { setFromDate(from); setToDate(to); }}
+						/>
+						{fromDate && toDate && (
+							<div className="lv-date-step__impact">
+								{totalDays !== null && <strong>{totalDays} day(s) of leave</strong>}
+								<LeaveImpact from={fromDate} to={toDate} me={me} holidays={holidays} ignoreApplicationId={editingApplication?.id} />
+							</div>
+						)}
+					</div>
 					{(errors.from_date || errors.to_date) && (
 						<span className="lv-field-error">{errors.from_date || errors.to_date}</span>
 					)}
@@ -386,7 +406,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 				<div className="lv-day-count" style={{ marginTop: 22 }}>
 					<CheckCircle2 size={20} />
 					<span>
-						<span className="lv-day-count__n">{totalDays}</span> day(s) will be deducted from your leave quota
+						<span className="lv-day-count__n">{totalDays}</span> day(s) of leave will be applied for
 					</span>
 				</div>
 			)}

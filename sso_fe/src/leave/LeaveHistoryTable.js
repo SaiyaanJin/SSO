@@ -5,6 +5,7 @@ import { leaveApi } from "./api";
 import StatusBadge from "./StatusBadge";
 import EmployeeChip from "./EmployeeChip";
 import PriorityBadge from "./PriorityBadge";
+import { downloadBlob } from "./calendarFile";
 import { formatDateCompact, computeLeavePriorities } from "./utils";
 
 const STATUS_OPTIONS = [
@@ -31,6 +32,7 @@ export default function LeaveHistoryTable({
 	const [status, setStatus] = useState("all");
 	const [leaveTypeId, setLeaveTypeId] = useState("");
 	const [page, setPage] = useState(0);
+	const [exportError, setExportError] = useState("");
 
 	const colorMap = useMemo(() => Object.fromEntries(employees.map((e) => [e.employee_id, e.color])), [employees]);
 
@@ -54,6 +56,13 @@ export default function LeaveHistoryTable({
 
 	const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
 	const paged = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+
+	const exportCsv = () => {
+		setExportError("");
+		leaveApi.exportHistoryCsv()
+			.then((blob) => downloadBlob(blob, "leave_history.csv"))
+			.catch(() => setExportError("The export failed. Please try again."));
+	};
 
 	const exportExcel = () => {
 		const data = filtered.map((r) => {
@@ -82,6 +91,8 @@ export default function LeaveHistoryTable({
 				<h2><Table size={20} /> {title}</h2>
 			</div>
 
+			{exportError && <div className="lv-alert lv-alert--error" role="alert" style={{ marginBottom: 14 }}>{exportError}</div>}
+
 			{/* Search & Filter Toolbar */}
 			<div className="lv-toolbar">
 				<span className="lv-search">
@@ -105,7 +116,7 @@ export default function LeaveHistoryTable({
 
 				<span style={{ flex: 1 }} />
 
-				<button type="button" className="lv-btn lv-btn--ghost lv-btn--sm" onClick={() => window.open(leaveApi.exportHistoryCsvUrl() + `?scope=${scope}`, "_blank")}>
+				<button type="button" className="lv-btn lv-btn--ghost lv-btn--sm" onClick={exportCsv}>
 					<Download size={14} /> Export CSV
 				</button>
 				<button type="button" className="lv-btn lv-btn--ghost lv-btn--sm" onClick={exportExcel}>

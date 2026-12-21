@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useNavigate, useLocation } from "react-router-d
 import { Toast } from "primereact/toast";
 import {
 	CalendarPlus, ArrowLeft, Lock, LayoutDashboard, FileText,
-	Calendar, ShieldCheck, History, SlidersHorizontal, Sparkles
+	Calendar, ShieldCheck, History, SlidersHorizontal, Sparkles, RefreshCw, WifiOff
 } from "lucide-react";
 import { leaveApi } from "./api";
 import "./Leave.css";
@@ -21,7 +21,8 @@ export default function LeavePage() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const toastRef = useRef(null);
-	const [me, setMe] = useState(undefined); // undefined = loading, null = denied
+	const [me, setMe] = useState(undefined); // undefined = loading, null = not available
+	const [loadError, setLoadError] = useState(null);
 	const [employees, setEmployees] = useState([]);
 	const [leaveTypes, setLeaveTypes] = useState([]);
 	const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
@@ -33,6 +34,7 @@ export default function LeavePage() {
 		leaveApi.getMe()
 			.then((data) => {
 				setMe(data);
+				setLoadError(null);
 				Promise.all([
 					leaveApi.getEmployees(),
 					leaveApi.getLeaveTypes(),
@@ -45,7 +47,7 @@ export default function LeavePage() {
 					})
 					.catch(() => {});
 			})
-			.catch(() => setMe(null));
+			.catch((err) => { setLoadError(err); setMe((prev) => prev || null); });
 	}, [refreshKey]);
 
 	// Deep-link support: email CTA buttons land on /leave?open=<applicationId>,
@@ -65,6 +67,11 @@ export default function LeavePage() {
 	const colorFor = (employeeId) => employees.find((e) => e.employee_id === employeeId)?.color;
 	const bumpRefresh = () => setRefreshKey((k) => k + 1);
 
+	const handlePlan = (dates) => {
+		setEditingApplication(null);
+		navigate("/leave/apply", { state: { dates } });
+	};
+
 	const handleStartEdit = (app) => {
 		setSelectedApplicationId(null);
 		setEditingApplication(app);
@@ -76,6 +83,26 @@ export default function LeavePage() {
 			<div className="lv-page">
 				<div className="lv-skeleton" style={{ height: 80, borderRadius: 18 }} />
 				<div className="lv-skeleton" style={{ height: 360, borderRadius: 18 }} />
+			</div>
+		);
+	}
+
+	if (me === null && loadError?.status !== 403) {
+		return (
+			<div className="lv-page">
+				<div className="lv-access-denied" role="alert">
+					<WifiOff size={30} aria-hidden="true" />
+					<h2 style={{ margin: 0, fontSize: "1.3rem", fontWeight: 850 }}>Leave Management could not be loaded</h2>
+					<p style={{ color: "var(--lv-text-muted)", margin: 0, fontSize: "0.9rem" }}>{loadError?.message}</p>
+					<div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap", justifyContent: "center" }}>
+						<button type="button" className="lv-btn lv-btn--primary" onClick={() => { setMe(undefined); bumpRefresh(); }}>
+							<RefreshCw size={16} /> Try again
+						</button>
+						<button type="button" className="lv-btn lv-btn--ghost" onClick={() => navigate("/dashboard")}>
+							<ArrowLeft size={16} /> Return to Portal Dashboard
+						</button>
+					</div>
+				</div>
 			</div>
 		);
 	}
@@ -166,7 +193,7 @@ export default function LeavePage() {
 
 			<Routes>
 				<Route index element={
-					<LeaveDashboard me={me} colorFor={colorFor}
+					<LeaveDashboard me={me} colorFor={colorFor} onPlan={handlePlan}
 						onApply={() => { setEditingApplication(null); navigate("/leave/apply"); }}
 						onSelectApplication={setSelectedApplicationId}
 						onGoToApprovals={() => navigate("/leave/approvals")} />
@@ -176,6 +203,7 @@ export default function LeavePage() {
 						me={me}
 						toastRef={toastRef}
 						editingApplication={editingApplication}
+						initialDates={location.state?.dates}
 						onCancelEdit={() => { setEditingApplication(null); navigate("/leave"); }}
 						onSubmitted={() => { setEditingApplication(null); bumpRefresh(); navigate("/leave"); }}
 					/>
@@ -187,7 +215,8 @@ export default function LeavePage() {
 						currentUserId={me.employee_id} />
 				} />
 				<Route path="calendar" element={
-					<LeaveCalendar me={me} employees={employees} leaveTypes={leaveTypes} onSelectApplication={setSelectedApplicationId} />
+					<LeaveCalendar me={me} employees={employees} leaveTypes={leaveTypes} refreshKey={refreshKey}
+						onSelectApplication={setSelectedApplicationId} onPlan={handlePlan} toastRef={toastRef} />
 				} />
 				{isOfficer && (
 					<Route path="approvals" element={

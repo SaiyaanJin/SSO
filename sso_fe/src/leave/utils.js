@@ -17,8 +17,17 @@ export function addDaysISO(dateStr, days) {
 
 export function addMonthsISO(dateStr, months) {
 	const d = new Date(`${dateStr}T00:00:00`);
+	const day = d.getDate();
+	d.setDate(1);
 	d.setMonth(d.getMonth() + months);
+	// 31 January + 1 month is 28 February, not 3 March
+	const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+	d.setDate(Math.min(day, lastDay));
 	return toISODate(d);
+}
+
+export function isValidISODate(value) {
+	return /^\d{4}-\d{2}-\d{2}$/.test(value || "") && !Number.isNaN(Date.parse(value)) && addDaysISO(value, 0) === value;
 }
 
 export function startOfMonthISO(dateStr) {

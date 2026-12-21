@@ -1,0 +1,150 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import DateRangeCalendar from "../DateRangeCalendar";
+import LeaveCalendar from "../LeaveCalendar";
+import { leaveApi } from "../api";
+import { buildCalendarFile } from "../calendarFile";
+import { addMonthsISO } from "../utils";
+import { breaksOn, breakSides, findLongBreaks, holidaysByDate, listBreaks } from "../useHolidays";
+
+let mockQuery = "";
+// Jest 27 cannot resolve react-router-dom 7, so keep the address in state
+jest.mock("react-router-dom", () => ({
+	useSearchParams: () => {
+		const [params, setParams] = require("react").useState(() => new URLSearchParams(mockQuery));
+		return [params, (next) => setParams(new URLSearchParams(next))];
+	},
+}), { virtual: true });
+jest.mock("../api", () => ({ leaveApi: { getHolidays: jest.fn(), getCalendar: jest.fn() } }));
+
+const HOLIDAYS = [
+	{ holiday_date: "2027-03-10", name: "Eid'Ul Fitr", holiday_type: "Subject to moon sighting" },
+	{ holiday_date: "2027-03-26", name: "Good Friday", holiday_type: "General" },
+];
+
+beforeEach(() => {
+	mockQuery = "";
+	leaveApi.getHolidays.mockResolvedValue(HOLIDAYS);
+	leaveApi.getCalendar.mockResolvedValue({ events: [], concentration_alerts: [] });
+});
+
+test("date picker marks and lists the month's holidays", async () => {
+	render(<DateRangeCalendar fromDate="2027-03-01" toDate="" onChange={() => {}} />);
+	expect(await screen.findByText(/Eid'Ul Fitr \(Subject to moon sighting\)/)).toBeInTheDocument();
+	expect(screen.getByTitle(/^Holiday: Good Friday/)).toHaveTextContent("26");
+});
+
+test("leave calendar shows holiday names on their dates", async () => {
+	jest.useFakeTimers().setSystemTime(new Date("2027-03-15T06:00:00Z"));
+	try {
+		render(<LeaveCalendar me={{ employee_id: "1", role: "EMPLOYEE" }} />);
+		const label = await screen.findByText("Good Friday");
+		expect(label.closest(".lv-calendar-cell")).toHaveTextContent(/^26/);
+		const off = [...document.querySelectorAll(".lv-calendar-cell--off:not(.lv-calendar-cell--outside) .lv-calendar-cell__date")].map((el) => Number(el.textContent));
+		// March 2027: Saturdays, Sundays, plus the 10th and 26th
+		expect(off).toEqual([6, 7, 10, 13, 14, 20, 21, 26, 27, 28]);
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+test("finds the long breaks of 2027", () => {
+	const dates = ["01-26", "02-11", "03-10", "03-22", "03-26", "04-14", "04-19", "05-17", "08-25", "10-07", "10-08", "10-15", "10-29"];
+	const holidays = holidaysByDate(dates.map((d) => ({ holiday_date: `2027-${d}`, name: d })));
+	const breaks = findLongBreaks("2027-01-01", "2027-12-31", holidays);
+	const found = listBreaks(breaks, "2027-01-01", "2027-12-31").map((b) => [b.from, b.to, b.days, b.leaveDays]);
+	expect(found).toEqual([
+		["2027-01-23", "2027-01-26", 4, 1],
+		["2027-02-11", "2027-02-14", 4, 1],
+		["2027-03-20", "2027-03-28", 9, 3],
+		["2027-03-20", "2027-03-22", 3, 0],
+		["2027-03-26", "2027-03-28", 3, 0],
+		["2027-04-17", "2027-04-19", 3, 0],
+		["2027-05-15", "2027-05-17", 3, 0],
+		["2027-10-02", "2027-10-10", 9, 3],
+		["2027-10-07", "2027-10-10", 4, 0],
+		["2027-10-15", "2027-10-17", 3, 0],
+		["2027-10-29", "2027-10-31", 3, 0],
+	]);
+
+	// Same break when only its last day is in view
+	expect(findLongBreaks("2027-03-28", "2027-04-03", holidays).week["2027-03-28"].from).toBe("2027-03-20");
+
+	// top, right, bottom, left in the March month grid
+	const sides = (d, kind) => breakSides(d, breaks[kind], "2027-02-28", "2027-04-10").map(Number).join("");
+	expect(sides("2027-03-20", "week")).toBe("1101");
+	expect(sides("2027-03-21", "week")).toBe("1001");
+	expect(sides("2027-03-24", "week")).toBe("1010");
+	expect(sides("2027-03-28", "week")).toBe("0111");
+	expect(sides("2027-03-22", "weekend")).toBe("1110");
+
+	const kinds = (d) => breaksOn(d, breaks).map((b) => b.kind);
+	expect(kinds("2027-01-25")).toEqual(["bridge"]);
+	expect(kinds("2027-02-12")).toEqual(["bridge"]);
+	expect(kinds("2027-03-22")).toEqual(["week", "weekend"]);
+	expect(kinds("2027-03-24")).toEqual(["week"]);
+	expect(kinds("2027-04-19")).toEqual(["weekend"]);
+	expect(kinds("2027-08-25")).toEqual([]);
+});
+
+test("nests and de-duplicates overlapping breaks", () => {
+	const find = (...dates) => {
+		const breaks = findLongBreaks("2027-06-01", "2027-06-30", holidaysByDate(dates.map((d) => ({ holiday_date: d, name: d }))));
+		return listBreaks(breaks, "2027-06-01", "2027-06-30").map((b) => [b.kind, b.from.slice(8), b.to.slice(8), b.leaveDays]);
+	};
+	// Monday and Wednesday
+	expect(find("2027-06-14", "2027-06-16")).toEqual([["week", "12", "20", 3], ["bridge", "12", "16", 1], ["weekend", "12", "14", 0]]);
+	// Tuesday and Thursday: bridging every gap is the week-long break itself
+	expect(find("2027-06-15", "2027-06-17")).toEqual([["week", "12", "20", 3]]);
+	// Wednesday alone gives nothing
+	expect(find("2027-06-16")).toEqual([]);
+});
+
+const renderCalendar = (query, props) => {
+	mockQuery = query;
+	return render(<LeaveCalendar me={{ employee_id: "1", role: "EMPLOYEE" }} {...props} />);
+};
+
+test("picking two days shows who is away and applies for that range", async () => {
+	leaveApi.getCalendar.mockResolvedValue({
+		events: [{ application_id: "a", employee_id: "2", employee_name: "Bob Roy", from_date: "2099-03-10", to_date: "2099-03-11", leave_type_code: "CL", is_pending: true }],
+	});
+	const onPlan = jest.fn();
+	const onSelectApplication = jest.fn();
+	renderCalendar("view=month&date=2099-03-15", { onPlan, onSelectApplication });
+
+	fireEvent.click((await screen.findAllByRole("button", { name: /Bob Roy/ }))[0]);
+	expect(onSelectApplication).toHaveBeenCalledWith("a");
+	expect(screen.queryByText("Apply for leave")).toBeNull(); // opening leave does not select the day
+
+	fireEvent.click(screen.getByLabelText(/Select .*12 March,? 2099/));
+	fireEvent.click(screen.getByLabelText(/Select .*10 March,? 2099/));
+	expect(await screen.findByText(/Also away: Bob Roy/)).toBeInTheDocument();
+	fireEvent.click(screen.getByText("Apply for leave"));
+	expect(onPlan).toHaveBeenCalledWith({ from: "2099-03-10", to: "2099-03-12" });
+});
+
+test("year view plans a bridge holiday; shortcuts switch views", async () => {
+	leaveApi.getHolidays.mockResolvedValue([{ holiday_date: "2099-06-16", name: "Sample", holiday_type: "General" }]); // a Tuesday
+	const onPlan = jest.fn();
+	renderCalendar("view=year&date=2099-06-01", { onPlan });
+	fireEvent.click(await screen.findByRole("button", { name: /Apply: Bridge holiday/ }));
+	expect(onPlan).toHaveBeenCalledWith({ from: "2099-06-15", to: "2099-06-15" });
+
+	fireEvent.keyDown(document.body, { key: "m" });
+	expect(await screen.findByRole("heading", { name: /June 2099/ })).toBeInTheDocument();
+	fireEvent.keyDown(document.body, { key: "ArrowRight" });
+	expect(await screen.findByRole("heading", { name: /July 2099/ })).toBeInTheDocument();
+	await waitFor(() => expect(leaveApi.getCalendar).toHaveBeenLastCalledWith({ from: "2099-06-28", to: "2099-08-08" }));
+});
+
+test("month steps stay on the next month", () => {
+	expect(addMonthsISO("2027-01-31", 1)).toBe("2027-02-28");
+	expect(addMonthsISO("2027-12-31", 2)).toBe("2028-02-29");
+	expect(addMonthsISO("2027-03-15", -3)).toBe("2026-12-15");
+});
+
+test("calendar file has all-day entries with an exclusive end", () => {
+	const text = buildCalendarFile([{ id: "x", title: "Durga Puja, Navami", from: "2027-10-08", to: "2027-10-08" }]);
+	expect(text).toContain("DTSTART;VALUE=DATE:20271008\r\nDTEND;VALUE=DATE:20271009\r\nSUMMARY:Durga Puja\\, Navami\r\n");
+});

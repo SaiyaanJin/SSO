@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Inbox, Users, Clock, CheckCircle2, Calendar, ArrowRight, Activity, PieChart, Network } from "lucide-react";
+import UpcomingBreaks from "./UpcomingBreaks";
 import { leaveApi } from "./api";
 import StatusBadge from "./StatusBadge";
 import EmployeeChip from "./EmployeeChip";
@@ -252,7 +253,7 @@ function MetricRow({ label, value, icon: Icon, accent, onClick }) {
 	);
 }
 
-export default function LeaveDashboard({ me, colorFor, onApply, onSelectApplication, onGoToApprovals }) {
+export default function LeaveDashboard({ me, colorFor, onApply, onSelectApplication, onGoToApprovals, onPlan }) {
 	const navigate = useNavigate();
 	const [data, setData] = useState(null);
 	const [loading, setLoading] = useState(true);
@@ -367,6 +368,8 @@ export default function LeaveDashboard({ me, colorFor, onApply, onSelectApplicat
 					<Plus size={16} /> Apply Leave
 				</button>
 			</div>
+
+			<UpcomingBreaks onPlan={onPlan} />
 
 			{/* Unified Card: Visual Org Tree + Clickable Stat Cards Beside It */}
 			<OrgHierarchyTree

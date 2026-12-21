@@ -72,7 +72,7 @@ export const leaveApi = {
 	getDashboard: () => unwrap(axios.get(`${SSO_API}/leave/dashboard`, { headers: authHeaders() })),
 	getPendingApprovals: () => unwrap(axios.get(`${SSO_API}/leave/pending-approvals`, { headers: authHeaders() })),
 	getHistory: (params) => unwrap(axios.get(`${SSO_API}/leave/history`, { headers: authHeaders(), params })),
-	exportHistoryCsvUrl: () => `${SSO_API}/leave/export`,
+	exportHistoryCsv: () => unwrap(axios.get(`${SSO_API}/leave/export`, { headers: authHeaders(), responseType: "blob" })),
 
 	getMonthlyReport: (params) => unwrap(axios.get(`${SSO_API}/leave/reports/monthly`, { headers: authHeaders(), params })),
 	getDepartmentReport: (params) => unwrap(axios.get(`${SSO_API}/leave/reports/department`, { headers: authHeaders(), params })),
