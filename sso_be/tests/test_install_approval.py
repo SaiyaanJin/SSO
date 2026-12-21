@@ -18,6 +18,10 @@ for _name in ("SSO_LDAP_ADMIN_PASSWORD", "SSO_EMPLOYEE_API_KEY", "SSO_FRONTEND_S
 
 os.environ["SSO_LDAP_URI"] = "ldap://127.0.0.1:1"  # never the real directory
 
+import leave_management  # noqa: E402
+# Importing ldapcode opens and seeds the leave database: never the live one
+leave_management.DB_PATH = os.path.join(tempfile.mkdtemp(prefix="leave_test_"), "leave_management.db")
+
 import ldap  # noqa: E402
 import app_control  # noqa: E402
 import install_approval  # noqa: E402

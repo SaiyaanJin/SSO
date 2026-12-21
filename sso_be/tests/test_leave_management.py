@@ -144,6 +144,29 @@ class LeaveManagementTestCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["role"], "HOD")
 
+    def test_failed_directory_lookup_keeps_roster(self):
+        def unavailable():
+            raise RuntimeError("LDAP down")
+
+        def roster():
+            conn = leave_management._connect()
+            try:
+                return leave_management.list_roster(conn, active_only=False)
+            finally:
+                conn.close()
+
+        before = roster()
+        for directory in (unavailable, lambda: [], lambda: [EMPLOYEES[-1]]):
+            leave_management._seed_roster(directory, "Information Technology (IT)")
+            self.assertEqual(roster(), before)
+        self.assertEqual(self._get("/leave/me", "111").status_code, 200)
+
+    def test_employee_who_left_it_is_deactivated(self):
+        remaining = [e for e in EMPLOYEES if e["Emp_id"] != "222"]
+        leave_management._seed_roster(lambda: remaining, "Information Technology (IT)")
+        self.assertEqual(self._get("/leave/me", "222").status_code, 403)
+        self.assertEqual(self._get("/leave/me", "111").status_code, 200)
+
     # -- workflow -------------------------------------------------------
 
     def test_normal_employee_three_stage_workflow(self):

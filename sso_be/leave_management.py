@@ -447,6 +447,13 @@ def _seed_roster(get_employee_directory, admin_department):
 
     it_employees = [e for e in employees if e.get("Department") == admin_department and e.get("Emp_id")]
 
+    # No IT staff at all means the directory lookup failed, not that everyone
+    # left. Reconciling against it would deactivate the whole roster, and later
+    # restarts would not undo that (see ``upsert``), so keep the roster as is.
+    if not it_employees:
+        logger.error("leave: no '%s' employees in the directory; leave roster left unchanged", admin_department)
+        return
+
     hod = _find_employee_by_fragment(employees, HOD_NAME_FRAGMENT)
     ro = _find_employee_by_fragment(employees, RO_NAME_FRAGMENT)
 

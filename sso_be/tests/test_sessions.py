@@ -19,6 +19,10 @@ os.environ["SSO_APP_ORIGINS"] = "https://sso.erldc.in"
 import jwt  # noqa: E402
 os.environ["SSO_LDAP_URI"] = "ldap://127.0.0.1:1"  # never the real directory
 
+import leave_management  # noqa: E402
+# Importing ldapcode opens and seeds the leave database: never the live one
+leave_management.DB_PATH = os.path.join(tempfile.mkdtemp(prefix="leave_test_"), "leave_management.db")
+
 import ldap  # noqa: E402
 import ldapcode as app_module  # noqa: E402
 import sessions  # noqa: E402
