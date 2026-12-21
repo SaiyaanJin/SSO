@@ -5,6 +5,7 @@ import { leaveApi } from "./api";
 import StatusBadge from "./StatusBadge";
 import EmployeeChip from "./EmployeeChip";
 import LeaveTypeBadge from "./LeaveTypeBadge";
+import CasualLeaveBalance from "./CasualLeaveBalance";
 import PriorityBadge from "./PriorityBadge";
 import { formatDateCompact, computeLeavePriorities } from "./utils";
 
@@ -99,6 +100,8 @@ export default function ApprovalQueue({ colorFor, toastRef, onSelectApplication,
 							<span><Send size={14} /> Submitted {formatDateCompact(r.submitted_at)}</span>
 							<span style={{ color: "var(--lv-text-faint)" }}>Ref: {r.application_no}</span>
 						</div>
+
+						<CasualLeaveBalance balances={r.cl_balances} note="Includes this application." />
 
 						{r.reason && <div className="lv-queue-card__reason">"{r.reason}"</div>}
 

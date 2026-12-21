@@ -32,6 +32,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 	const [contactAddress, setContactAddress] = useState("");
 	const [file, setFile] = useState(null);
 	const [totalDays, setTotalDays] = useState(null);
+	const [dateProblem, setDateProblem] = useState("");
 	const [errors, setErrors] = useState({});
 	const [submitting, setSubmitting] = useState(false);
 	const [conflictMsg, setConflictMsg] = useState(null);
@@ -65,14 +66,15 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 	useEffect(() => {
 		if (!fromDate || !toDate || fromDate > toDate) {
 			setTotalDays(null);
+			setDateProblem("");
 			return undefined;
 		}
 		let active = true; // ignore the answer for dates that have since changed
-		leaveApi.calculateDays({ from_date: fromDate, to_date: toDate, day_type: dayType })
-			.then((res) => { if (active) setTotalDays(res.total_days); })
-			.catch(() => { if (active) setTotalDays(null); });
+		leaveApi.calculateDays({ from_date: fromDate, to_date: toDate, day_type: dayType, leave_type_id: Number(leaveTypeId) || null, application_id: editingApplication?.id })
+			.then((res) => { if (active) { setTotalDays(res.total_days); setDateProblem(res.problem || ""); } })
+			.catch(() => { if (active) { setTotalDays(null); setDateProblem(""); } });
 		return () => { active = false; };
-	}, [fromDate, toDate, dayType]);
+	}, [fromDate, toDate, dayType, leaveTypeId, editingApplication?.id]);
 
 	// Bring the first problem into view: the submit button is far below the fields
 	useEffect(() => {
@@ -234,6 +236,9 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 						{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
 					</select>
 					{errors.leave_type_id && <span className="lv-field-error">{errors.leave_type_id}</span>}
+					{selectedType?.code === "CL" && (
+						<span className="lv-field-hint">Weekends and public holidays are not counted as Casual Leave.</span>
+					)}
 					{selectedType?.requires_document ? (
 						<span className="lv-field-hint" style={{ color: "var(--lv-amber)" }}>
 							ℹ️ This leave category requires a supporting document attachment.
@@ -293,8 +298,8 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 							</div>
 						)}
 					</div>
-					{(errors.from_date || errors.to_date) && (
-						<span className="lv-field-error">{errors.from_date || errors.to_date}</span>
+					{(errors.from_date || errors.to_date || dateProblem) && (
+						<span className="lv-field-error" role="alert">{errors.from_date || dateProblem || errors.to_date}</span>
 					)}
 				</div>
 
@@ -402,7 +407,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 				</div>
 			</div>
 
-			{totalDays !== null && (
+			{totalDays !== null && !dateProblem && (
 				<div className="lv-day-count" style={{ marginTop: 22 }}>
 					<CheckCircle2 size={20} />
 					<span>

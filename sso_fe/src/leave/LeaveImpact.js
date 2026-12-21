@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, CalendarOff, UserCheck, Users } from "lucide-react";
 import { leaveApi } from "./api";
-import { formatDateCompact } from "./utils";
-import { offDaysSummary } from "./useHolidays";
+import { expandEventsToDays, formatDateCompact } from "./utils";
+import { isNonWorkingDay, offDaysSummary } from "./useHolidays";
 
 const dates = (e) => (e.from_date === e.to_date
 	? formatDateCompact(e.from_date)
@@ -24,7 +24,9 @@ export default function LeaveImpact({ from, to, me, holidays, ignoreApplicationI
 	const offDays = offDaysSummary(from, to, holidays);
 	const list = Array.isArray(events) ? events.filter((e) => e.application_id !== ignoreApplicationId) : [];
 	const own = list.filter((e) => e.employee_id === me.employee_id);
-	const others = list.filter((e) => e.employee_id !== me.employee_id);
+	const awayDays = expandEventsToDays(list, from, to, (d) => isNonWorkingDay(d, holidays));
+	const away = new Set(Object.values(awayDays).flat());
+	const others = list.filter((e) => e.employee_id !== me.employee_id && away.has(e));
 
 	return (
 		<ul className="lv-impact" aria-live="polite">

@@ -109,6 +109,7 @@ class LeaveManagementTestCase(unittest.TestCase):
     def _post(self, path, emp_id, body=None):
         return self.client.post(path, headers=self._headers(emp_id), json=body or {})
 
+    # Three days or more, so that Casual Leave never falls on a weekend only
     def _apply(self, emp_id, from_offset=10, to_offset=12, leave_code="CL", day_type="FULL"):
         return self._post("/leave/applications", emp_id, {
             "leave_type_id": self.type_by_code[leave_code],
@@ -278,7 +279,7 @@ class LeaveManagementTestCase(unittest.TestCase):
         self.assertEqual(resp.get_json()["status"], "WITHDRAWN")
 
     def test_cancel_after_approval_for_future_leave(self):
-        resp = self._apply("111", from_offset=15, to_offset=16)
+        resp = self._apply("111", from_offset=15, to_offset=17)
         app_id = resp.get_json()["id"]
         self._post(f"/leave/applications/{app_id}/approve", "60059")
         self._post(f"/leave/applications/{app_id}/approve", "50033")
@@ -303,7 +304,7 @@ class LeaveManagementTestCase(unittest.TestCase):
 
     def test_employee_scope_is_forced_regardless_of_requested_scope(self):
         self._apply("111")
-        self._apply("222", from_offset=30, to_offset=31)
+        self._apply("222", from_offset=30, to_offset=32)
         resp = self._get("/leave/applications?scope=department", "111")
         self.assertEqual(resp.status_code, 200)
         rows = resp.get_json()
@@ -314,19 +315,87 @@ class LeaveManagementTestCase(unittest.TestCase):
     # -- calendar -------------------------------------------------
 
     def test_calendar_shows_multiple_employees_with_distinct_colors(self):
-        r1 = self._apply("111", from_offset=40, to_offset=41)
-        r2 = self._apply("222", from_offset=40, to_offset=41)
+        r1 = self._apply("111", from_offset=40, to_offset=42)
+        r2 = self._apply("222", from_offset=40, to_offset=42)
         for app_id, ro in ((r1.get_json()["id"], "60059"), (r2.get_json()["id"], "60059")):
             self._post(f"/leave/applications/{app_id}/approve", ro)
         for app_id in (r1.get_json()["id"], r2.get_json()["id"]):
             self._post(f"/leave/applications/{app_id}/approve", "50033")
 
-        resp = self._get(f"/leave/calendar?from={_today_plus(39)}&to={_today_plus(42)}", "111")
+        resp = self._get(f"/leave/calendar?from={_today_plus(39)}&to={_today_plus(43)}", "111")
         self.assertEqual(resp.status_code, 200)
         events = resp.get_json()["events"]
         colors = {e["employee_id"]: e["employee_color"] for e in events}
         self.assertEqual(len(colors), 2)
         self.assertNotEqual(colors["111"], colors["222"])
+
+    # -- casual leave -------------------------------------------------
+
+    def _add_holiday(self, date):
+        self.assertEqual(self._post("/leave/holidays", "50033", {"holiday_date": date, "name": "Test holiday"}).status_code, 201)
+
+    def _apply_dates(self, emp_id, from_date, to_date, code="CL", day_type="FULL"):
+        return self._post("/leave/applications", emp_id, {
+            "leave_type_id": self.type_by_code[code], "from_date": from_date, "to_date": to_date,
+            "day_type": day_type, "reason": "Personal work",
+        })
+
+    def _balance(self, emp_id, year):
+        conn = leave_management._connect()
+        try:
+            return leave_management.get_cl_balance(conn, emp_id, year, leave_management.get_holidays_set(conn))
+        finally:
+            conn.close()
+
+    # 2099: 25 January is a Sunday, 26 January a Monday
+    def test_casual_leave_skips_weekends_and_holidays(self):
+        self._add_holiday("2099-01-27")
+        resp = self._apply_dates("111", "2099-01-24", "2099-01-28")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.get_json()["total_days"], 2)  # Monday and Wednesday
+        self.assertEqual(self._balance("111", 2099)["available"], 12)
+
+    def test_casual_leave_refused_when_only_days_off(self):
+        self._add_holiday("2099-01-27")
+        for from_date, to_date, day_type in (("2099-01-27", "2099-01-27", "FULL"), ("2099-01-24", "2099-01-25", "FULL"),
+                                             ("2099-01-27", "2099-01-27", "FIRST_HALF")):
+            resp = self._apply_dates("111", from_date, to_date, day_type=day_type)
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("weekends or public holidays", resp.get_json()["fields"]["to_date"])
+        self.assertEqual(self._apply_dates("111", "2099-01-27", "2099-01-27", code="EL").status_code, 201)
+
+    def test_casual_leave_limit_of_14_a_year(self):
+        self.assertEqual(self._apply_dates("111", "2099-03-02", "2099-03-13").status_code, 201)  # 10 days
+        first = self._apply_dates("111", "2099-04-06", "2099-04-08").get_json()  # 3 days
+        self.assertEqual(self._apply_dates("111", "2099-05-04", "2099-05-04", day_type="FIRST_HALF").status_code, 201)
+        self.assertEqual(self._balance("111", 2099)["available"], 0.5)
+        resp = self._apply_dates("111", "2099-06-01", "2099-06-01")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("Only 0.5 of 14", resp.get_json()["fields"]["to_date"])
+        # Another year, another person and other leave are not affected
+        self.assertEqual(self._balance("111", 2100)["available"], 14)
+        self.assertEqual(self._balance("222", 2099)["available"], 14)
+        self.assertEqual(self._apply_dates("111", "2099-06-01", "2099-06-01", code="EL").status_code, 201)
+        # Withdrawing gives the days back
+        self._post(f"/leave/applications/{first['id']}/withdraw", "111")
+        self.assertEqual(self._balance("111", 2099)["available"], 3.5)
+
+    def test_casual_leave_across_new_year_uses_each_years_balance(self):
+        self.assertEqual(self._apply_dates("111", "2098-12-30", "2099-01-02").status_code, 201)  # Tue-Fri
+        self.assertEqual(self._balance("111", 2098)["pending"], 2)
+        self.assertEqual(self._balance("111", 2099)["pending"], 2)
+
+    def test_casual_leave_preview_and_balances_shown(self):
+        app = self._apply_dates("111", "2099-03-02", "2099-03-13").get_json()
+        body = {"from_date": "2099-04-06", "to_date": "2099-04-10", "leave_type_id": self.type_by_code["CL"]}
+        preview = self._post("/leave/calculate-days", "111", body).get_json()
+        self.assertEqual(preview["total_days"], 5)
+        self.assertIn("Only 4 of 14", preview["problem"])
+        # Editing an application does not count its own days twice
+        self.assertIsNone(self._post("/leave/calculate-days", "111", {**body, "application_id": app["id"]}).get_json()["problem"])
+        self.assertEqual([b["total"] for b in self._get("/leave/me", "111").get_json()["cl_balances"]], [14, 14])
+        queue = self._get("/leave/pending-approvals", "60059").get_json()
+        self.assertEqual(queue[0]["cl_balances"][0]["available"], 4)
 
 
 if __name__ == "__main__":

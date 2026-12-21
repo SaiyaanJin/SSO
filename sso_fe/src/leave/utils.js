@@ -86,12 +86,15 @@ export function classNames(...items) {
 	return items.filter(Boolean).join(" ");
 }
 
+export const CASUAL_LEAVE = "CL";
+
 /**
  * Expands range-based leave events (from_date..to_date) into a
  * { "YYYY-MM-DD": [event, ...] } map for a month-grid calendar, clipped to
- * [gridStart, gridEnd] inclusive.
+ * [gridStart, gridEnd] inclusive. Casual Leave is never taken on a day off, so
+ * it leaves out the days for which isDayOff(date) is true.
  */
-export function expandEventsToDays(events, gridStart, gridEnd) {
+export function expandEventsToDays(events, gridStart, gridEnd, isDayOff = () => false) {
 	const byDate = {};
 	const gStart = new Date(`${gridStart}T00:00:00`);
 	const gEnd = new Date(`${gridEnd}T00:00:00`);
@@ -102,12 +105,25 @@ export function expandEventsToDays(events, gridStart, gridEnd) {
 		const clampedEnd = end > gEnd ? gEnd : end;
 		while (cur <= clampedEnd) {
 			const key = toISODate(cur);
-			if (!byDate[key]) byDate[key] = [];
-			byDate[key].push(event);
+			if (event.leave_type_code !== CASUAL_LEAVE || !isDayOff(key)) {
+				if (!byDate[key]) byDate[key] = [];
+				byDate[key].push(event);
+			}
 			cur.setDate(cur.getDate() + 1);
 		}
 	}
 	return byDate;
+}
+
+/** One leave as unbroken [{ from, to }] stretches, split where Casual Leave skips days off. */
+export function leaveStretches(event, isDayOff) {
+	const stretches = [];
+	Object.keys(expandEventsToDays([event], event.from_date, event.to_date, isDayOff)).sort().forEach((d) => {
+		const last = stretches[stretches.length - 1];
+		if (last && addDaysISO(last.to, 1) === d) last.to = d;
+		else stretches.push({ from: d, to: d });
+	});
+	return stretches;
 }
 
 export function buildMonthGrid(anchorDateISO) {

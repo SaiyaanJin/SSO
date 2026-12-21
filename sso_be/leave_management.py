@@ -160,6 +160,10 @@ COLOR_PALETTE = [
     "#9333ea", "#ca8a04", "#dc2626", "#0891b2",
 ]
 
+# Casual Leave: yearly allowance per employee, starting afresh every 1 January.
+CL_CODE = "CL"
+CL_DAYS_PER_YEAR = 14
+
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -408,6 +412,60 @@ def calculate_leave_days(from_date, to_date, day_type, holidays_set, config):
     return total, None
 
 
+def is_day_off(day, holidays_set):
+    return day.weekday() >= 5 or day.isoformat() in holidays_set
+
+
+def cl_days_by_year(from_date, to_date, day_type, holidays_set):
+    """Casual Leave days as {year: days}. Weekends and holidays never count."""
+    days = {}
+    cur, end = dt.date.fromisoformat(from_date), dt.date.fromisoformat(to_date)
+    while cur <= end:
+        if not is_day_off(cur, holidays_set):
+            days[cur.year] = days.get(cur.year, 0) + (1.0 if day_type == "FULL" else 0.5)
+        cur += dt.timedelta(days=1)
+    return days
+
+
+def get_cl_balance(conn, employee_id, year, holidays_set, exclude_id=None):
+    """Casual Leave of one calendar year. Open applications hold their days."""
+    rows = conn.execute(
+        "SELECT la.id, la.from_date, la.to_date, la.day_type, la.status FROM leave_applications la "
+        "JOIN leave_types lt ON lt.id = la.leave_type_id "
+        f"WHERE la.employee_id = ? AND lt.code = ? AND la.status IN ({','.join('?' for _ in OVERLAP_STATUSES)}) "
+        "AND la.from_date <= ? AND la.to_date >= ?",
+        (employee_id, CL_CODE, *OVERLAP_STATUSES, f"{year}-12-31", f"{year}-01-01"),
+    ).fetchall()
+    used = pending = 0.0
+    for r in rows:
+        if r["id"] == exclude_id:
+            continue
+        days = cl_days_by_year(r["from_date"], r["to_date"], r["day_type"], holidays_set).get(year, 0)
+        if r["status"] == STATUS_APPROVED:
+            used += days
+        else:
+            pending += days
+    return {"year": year, "total": CL_DAYS_PER_YEAR, "used": used, "pending": pending,
+            "available": max(0, CL_DAYS_PER_YEAR - used - pending)}
+
+
+def check_casual_leave(conn, employee_id, from_date, to_date, day_type, holidays_set, exclude_id=None):
+    """Returns (total_days, balances before this leave, error_message or None)."""
+    by_year = cl_days_by_year(from_date, to_date, day_type, holidays_set)
+    years = sorted(by_year) or [int(from_date[:4])]
+    balances = [get_cl_balance(conn, employee_id, y, holidays_set, exclude_id) for y in years]
+    total = sum(by_year.values())
+    if not total:
+        return 0, balances, "Casual Leave cannot be applied on weekends or public holidays."
+    for b in balances:
+        if by_year[b["year"]] > b["available"]:
+            return total, balances, (
+                f"Only {b['available']:g} of {b['total']} Casual Leave day(s) are available in {b['year']}, "
+                f"but this application needs {by_year[b['year']]:g}."
+            )
+    return total, balances, None
+
+
 def _safe_filename(name: str) -> str:
     name = os.path.basename(name)
     return re.sub(r"[^\w\s\-.()]", "_", name).strip()
@@ -640,7 +698,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
     def _can_see_detail(viewer_id, viewer_role, owner_id):
         return viewer_id == owner_id or viewer_role in (ROLE_REPORTING_OFFICER, ROLE_HOD)
 
-    def _serialize_application(conn, row, viewer_id, viewer_role, include_timeline=False, include_attachments=True):
+    def _serialize_application(conn, row, viewer_id, viewer_role, include_timeline=False, include_attachments=True, include_balance=False):
         detail_visible = _can_see_detail(viewer_id, viewer_role, row["employee_id"])
         is_current_approver = row["status"] in (STATUS_PENDING_RO, STATUS_PENDING_HOD) and row["current_approver_id"] == viewer_id
 
@@ -681,6 +739,13 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             data["reason"] = None
             data["contact_number"] = None
             data["contact_address"] = None
+
+        if include_balance and detail_visible and row["lt_code"] == CL_CODE:
+            holidays = get_holidays_set(conn)
+            data["cl_balances"] = [
+                get_cl_balance(conn, row["employee_id"], y, holidays)
+                for y in range(int(row["from_date"][:4]), int(row["to_date"][:4]) + 1)
+            ]
 
         if include_attachments:
             att_rows = conn.execute(
@@ -837,6 +902,9 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
         if not errors.get("from_date") and not errors.get("to_date") and not errors.get("day_type"):
             holidays = get_holidays_set(conn)
             total_days, calc_err = calculate_leave_days(from_date, to_date, day_type, holidays, config)
+            if not calc_err and leave_type and leave_type["code"] == CL_CODE:
+                total_days, _, calc_err = check_casual_leave(
+                    conn, employee["employee_id"], from_date, to_date, day_type, holidays, exclude_id)
             if calc_err:
                 errors["to_date"] = calc_err
             else:
@@ -903,7 +971,15 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
     @_require_leave_roster
     def leave_me():
         emp = request.leave_employee
+        conn = _connect()
+        try:
+            holidays = get_holidays_set(conn)
+            this_year = dt.date.today().year
+            cl_balances = [get_cl_balance(conn, emp["employee_id"], y, holidays) for y in (this_year, this_year + 1)]
+        finally:
+            conn.close()
         return jsonify({
+            "cl_balances": cl_balances,
             "employee_id": emp["employee_id"],
             "name": emp["name"],
             "email": emp["email"],
@@ -1141,12 +1217,18 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
         try:
             config = get_config(conn)
             holidays = get_holidays_set(conn)
+            total_days, err = calculate_leave_days(from_date, to_date, day_type, holidays, config)
+            if err:
+                return json_error(err, 400)
+            leave_type = _get_active_leave_type(conn, body.get("leave_type_id"))
+            if not leave_type or leave_type["code"] != CL_CODE:
+                return jsonify({"total_days": total_days})
+            total_days, balances, problem = check_casual_leave(
+                conn, request.leave_employee["employee_id"], from_date, to_date, day_type, holidays,
+                exclude_id=body.get("application_id"))
+            return jsonify({"total_days": total_days, "cl_balances": balances, "problem": problem})
         finally:
             conn.close()
-        total_days, err = calculate_leave_days(from_date, to_date, day_type, holidays, config)
-        if err:
-            return json_error(err, 400)
-        return jsonify({"total_days": total_days})
 
     # ==================================================================
     #  Applications — create / list / detail / edit
@@ -1175,6 +1257,12 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             if conflicts:
                 conn.execute("ROLLBACK")
                 return jsonify({"error": _conflict_message(conflicts[0]), "conflicts": conflicts}), 409
+            if data["leave_type"]["code"] == CL_CODE:
+                _, _, cl_err = check_casual_leave(conn, employee["employee_id"], data["from_date"], data["to_date"],
+                                                  data["day_type"], get_holidays_set(conn))
+                if cl_err:
+                    conn.execute("ROLLBACK")
+                    return json_error("Please fix the highlighted fields.", 400, {"to_date": cl_err})
 
             status, approver_id, approver_role = _initial_routing(employee)
             app_id = uuid.uuid4().hex
@@ -1301,7 +1389,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             row = _fetch_application_row(conn, app_id)
             if not row:
                 return json_error("Leave application not found.", 404)
-            return jsonify(_serialize_application(conn, row, viewer["employee_id"], viewer["role"], include_timeline=True))
+            return jsonify(_serialize_application(conn, row, viewer["employee_id"], viewer["role"], include_timeline=True, include_balance=True))
         finally:
             conn.close()
 
@@ -1631,6 +1719,23 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
         sql = APPLICATION_SELECT + "WHERE " + " AND ".join(clauses) + " ORDER BY la.from_date"
         return conn.execute(sql, params).fetchall()
 
+    def _leave_dates(row, date_from, date_to, holidays):
+        """The dates within date_from..date_to that this leave covers; Casual Leave skips days off."""
+        cur = max(dt.date.fromisoformat(row["from_date"]), dt.date.fromisoformat(date_from))
+        last = min(dt.date.fromisoformat(row["to_date"]), dt.date.fromisoformat(date_to))
+        dates = []
+        while cur <= last:
+            if row["lt_code"] != CL_CODE or not is_day_off(cur, holidays):
+                dates.append(cur.isoformat())
+            cur += dt.timedelta(days=1)
+        return dates
+
+    def _approved_leave(conn, date_from, date_to):
+        """Approved applications with at least one day of leave within date_from..date_to."""
+        holidays = get_holidays_set(conn)
+        rows = _calendar_query(conn, date_from, date_to, status=STATUS_APPROVED)
+        return [r for r in rows if _leave_dates(r, date_from, date_to, holidays)]
+
     @bp.route("/leave/calendar", methods=["GET"])
     @require_login_token
     @_require_leave_roster
@@ -1672,14 +1777,12 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
 
             # Per-date approved headcount, for the "high leave concentration" banner.
             counts = {}
-            for e in events:
-                if e["status"] != STATUS_APPROVED:
+            holidays = get_holidays_set(conn)
+            for r in rows:
+                if r["status"] != STATUS_APPROVED:
                     continue
-                cur = max(dt.date.fromisoformat(e["from_date"]), dt.date.fromisoformat(date_from))
-                last = min(dt.date.fromisoformat(e["to_date"]), dt.date.fromisoformat(date_to))
-                while cur <= last:
-                    counts[cur.isoformat()] = counts.get(cur.isoformat(), 0) + 1
-                    cur += dt.timedelta(days=1)
+                for day in _leave_dates(r, date_from, date_to, holidays):
+                    counts[day] = counts.get(day, 0) + 1
             concentration_alerts = [d for d, c in counts.items() if c >= config["high_concentration_threshold"]]
 
             return jsonify({"events": events, "concentration_alerts": sorted(concentration_alerts)})
@@ -1693,7 +1796,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
         conn = _connect()
         try:
             today = dt.date.today().isoformat()
-            rows = _calendar_query(conn, today, today, status=STATUS_APPROVED)
+            rows = _approved_leave(conn, today, today)
             config = get_config(conn)
             on_leave = []
             for r in rows:
@@ -1721,8 +1824,8 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             week_start = today - dt.timedelta(days=today.weekday())
             week_end = week_start + dt.timedelta(days=6)
             roster = list_roster(conn)
-            today_rows = _calendar_query(conn, today.isoformat(), today.isoformat(), status=STATUS_APPROVED)
-            week_rows = _calendar_query(conn, week_start.isoformat(), week_end.isoformat(), status=STATUS_APPROVED)
+            today_rows = _approved_leave(conn, today.isoformat(), today.isoformat())
+            week_rows = _approved_leave(conn, week_start.isoformat(), week_end.isoformat())
             today_ids = {r["employee_id"] for r in today_rows}
             week_ids = {r["employee_id"] for r in week_rows}
             result = [{
@@ -1763,7 +1866,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             ).fetchall()
             upcoming = [_serialize_application(conn, r, viewer["employee_id"], viewer["role"], include_attachments=False) for r in upcoming_rows]
 
-            today_rows = _calendar_query(conn, today, today, status=STATUS_APPROVED)
+            today_rows = _approved_leave(conn, today, today)
             on_leave_by_id = {r["employee_id"]: r["lt_name"] for r in today_rows}
             roster_all = list_roster(conn)
             today_on_leave = [
@@ -1847,7 +1950,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
                 APPLICATION_SELECT + "WHERE la.status = ? AND la.current_approver_id = ? ORDER BY la.submitted_at",
                 (status, viewer["employee_id"]),
             ).fetchall()
-            return jsonify([_serialize_application(conn, r, viewer["employee_id"], viewer["role"]) for r in rows])
+            return jsonify([_serialize_application(conn, r, viewer["employee_id"], viewer["role"], include_balance=True) for r in rows])
         finally:
             conn.close()
 

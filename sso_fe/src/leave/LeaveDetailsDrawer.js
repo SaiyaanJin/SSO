@@ -5,6 +5,7 @@ import { leaveApi } from "./api";
 import StatusBadge from "./StatusBadge";
 import EmployeeChip from "./EmployeeChip";
 import LeaveTypeBadge from "./LeaveTypeBadge";
+import CasualLeaveBalance from "./CasualLeaveBalance";
 import PriorityBadge from "./PriorityBadge";
 import ApprovalTimeline from "./ApprovalTimeline";
 import { formatDateHuman, formatDateCompact, dayTypeLabel, getLeavePriority } from "./utils";
@@ -171,6 +172,8 @@ export default function LeaveDetailsDrawer({ applicationId, colorFor, onHide, on
 						<div><span className="lv-ro-label">Total Days</span><span className="lv-ro-value">{application.total_days} day(s) ({dayTypeLabel(application.day_type)})</span></div>
 						<div><span className="lv-ro-label">Designation</span><span className="lv-ro-value">{application.employee.designation || "—"}</span></div>
 					</div>
+
+					<CasualLeaveBalance balances={application.cl_balances} />
 
 					{/* Reason */}
 					{application.reason !== null && (

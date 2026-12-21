@@ -14,7 +14,7 @@ import { breaksOn, breakTooltip, findLongBreaks, holidayTooltip, isNonWorkingDay
 import {
 	addDaysISO, addMonthsISO, startOfMonthGridISO, startOfWeekISO, todayISO,
 	expandEventsToDays, formatMonthYear, formatDateCompact, formatDateHuman, isValidISODate, getInitials, dayTypeLabel,
-	computeLeavePriorities
+	computeLeavePriorities, leaveStretches
 } from "./utils";
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -115,7 +115,7 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 		return computeLeavePriorities(adapted);
 	}, [visibleEvents]);
 
-	const byDate = useMemo(() => expandEventsToDays(visibleEvents, from, to), [visibleEvents, from, to]);
+	const byDate = useMemo(() => expandEventsToDays(visibleEvents, from, to, (d) => isNonWorkingDay(d, holidays)), [visibleEvents, from, to, holidays]);
 
 	const days = useMemo(() => {
 		const out = [];
@@ -147,7 +147,8 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 			const entries = [
 				...Object.keys(holidays).filter((d) => d >= range.from && d <= range.to)
 					.map((d) => ({ id: `holiday-${d}`, title: `Holiday: ${holidays[d].label}`, from: d, to: d })),
-				...(res.events || []).map((e) => ({ id: e.application_id, title: `On leave (${e.leave_type_name})`, from: e.from_date, to: e.to_date })),
+				...(res.events || []).flatMap((e) => leaveStretches(e, (d) => isNonWorkingDay(d, holidays))
+					.map((s) => ({ id: `${e.application_id}-${s.from}`, title: `On leave (${e.leave_type_name})`, ...s }))),
 			];
 			if (entries.length === 0) {
 				toastRef?.current?.show({ severity: "info", summary: `Nothing to export for ${year}`, detail: `There are no holidays${holidaysOnly ? "" : " or approved leave"} in this year.` });

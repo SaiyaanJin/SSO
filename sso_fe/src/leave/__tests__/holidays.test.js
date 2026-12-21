@@ -4,7 +4,7 @@ import DateRangeCalendar from "../DateRangeCalendar";
 import LeaveCalendar from "../LeaveCalendar";
 import { leaveApi } from "../api";
 import { buildCalendarFile } from "../calendarFile";
-import { addMonthsISO } from "../utils";
+import { addMonthsISO, leaveStretches } from "../utils";
 import { breaksOn, breakSides, findLongBreaks, holidaysByDate, listBreaks } from "../useHolidays";
 
 let mockQuery = "";
@@ -148,6 +148,26 @@ test("picking two days shows who is away and applies for that range", async () =
 	expect(await screen.findByText(/Also away: Bob Roy/)).toBeInTheDocument();
 	fireEvent.click(screen.getByText("Apply for leave"));
 	expect(onPlan).toHaveBeenCalledWith({ from: "2099-03-10", to: "2099-03-12" });
+});
+
+test("casual leave is not drawn on weekends and holidays; other leave is", async () => {
+	leaveApi.getHolidays.mockResolvedValue([{ holiday_date: "2027-01-26", name: "Republic Day", holiday_type: "General" }]);
+	const event = (id, name, code) => ({ application_id: id, employee_id: id, employee_name: name, from_date: "2027-01-25", to_date: "2027-01-31", leave_type_code: code, is_pending: true });
+	leaveApi.getCalendar.mockResolvedValue({ events: [event("2", "Bob Roy", "CL"), event("3", "Eva Sen", "EL")] });
+	const { container } = renderCalendar("view=month&date=2027-01-15");
+	await screen.findByText("Republic Day");
+	await screen.findAllByRole("button", { name: /Bob Roy/ });
+	const daysOf = (name) => [...container.querySelectorAll(".lv-calendar-cell")]
+		.filter((c) => c.textContent.includes(name)).map((c) => parseInt(c.textContent, 10));
+	await waitFor(() => expect(daysOf("Bob Roy")).toEqual([25, 27, 28, 29]));
+	expect(daysOf("Eva Sen")).toEqual([25, 26, 27, 28, 29, 30, 31]);
+});
+
+test("casual leave is exported in stretches around days off", () => {
+	const isDayOff = (d) => d === "2027-01-26";
+	const leave = { from_date: "2027-01-25", to_date: "2027-01-28", leave_type_code: "CL" };
+	expect(leaveStretches(leave, isDayOff)).toEqual([{ from: "2027-01-25", to: "2027-01-25" }, { from: "2027-01-27", to: "2027-01-28" }]);
+	expect(leaveStretches({ ...leave, leave_type_code: "EL" }, isDayOff)).toEqual([{ from: "2027-01-25", to: "2027-01-28" }]);
 });
 
 test("year view plans a bridge holiday; shortcuts switch views", async () => {

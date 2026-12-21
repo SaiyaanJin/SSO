@@ -8,6 +8,7 @@ import {
 import { leaveApi } from "./api";
 import "./Leave.css";
 
+import CasualLeaveBalance from "./CasualLeaveBalance";
 import LeaveDashboard from "./LeaveDashboard";
 import LeaveApplicationForm from "./LeaveApplicationForm";
 import LeaveHistoryTable from "./LeaveHistoryTable";
@@ -190,6 +191,8 @@ export default function LeavePage() {
 					</NavLink>
 				)}
 			</nav>
+
+			<CasualLeaveBalance balances={me.cl_balances} />
 
 			<Routes>
 				<Route index element={

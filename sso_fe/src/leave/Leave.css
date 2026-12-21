@@ -1036,6 +1036,10 @@ html[data-theme="dark"] .lv-alert--error { background: rgba(244, 63, 94, 0.16); 
 .lv-calendar-cell--outside { background: var(--lv-surface-alt); opacity: 0.5; }
 .lv-calendar-cell--holiday .lv-calendar-cell__date { color: var(--lv-red); }
 .lv-calendar-holiday { font-size: 0.7rem; font-weight: 750; line-height: 1.25; padding: 0 6px; color: var(--lv-red); overflow-wrap: break-word; }
+.lv-cl-balance { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 0.84rem; color: var(--lv-text-muted); }
+.lv-cl-balance li { display: flex; align-items: center; gap: 7px; }
+.lv-cl-balance strong { color: var(--lv-green); }
+.lv-cl-balance strong.lv-cl-balance--none { color: var(--lv-red); }
 .lv-calendar-festival { font-size: 0.7rem; font-weight: 600; line-height: 1.25; padding: 0 6px; color: var(--lv-text-muted); overflow-wrap: break-word; }
 .lv-calendar-cell--today { background: var(--lv-teal-tint); }
 /* Weekends and holidays; after --today so today keeps the stripes too */
@@ -1210,7 +1214,8 @@ button.lv-calendar-cell__date { border: none; background: none; font-family: inh
 @media (max-width: 900px) {
 	.lv-calendar-body { flex-direction: column; }
 	.lv-legend { width: 100%; }
-	.lv-form-grid { grid-template-columns: 1fr; }
+	.lv-form-grid { grid-template-columns: minmax(0, 1fr); }
+	.lv-form-panel { width: 100%; min-width: 0; }
 }
 
 @media (max-width: 640px) {
