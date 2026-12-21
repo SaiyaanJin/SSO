@@ -397,6 +397,60 @@ class LeaveManagementTestCase(unittest.TestCase):
         queue = self._get("/leave/pending-approvals", "60059").get_json()
         self.assertEqual(queue[0]["cl_balances"][0]["available"], 4)
 
+    # -- expiry -------------------------------------------------
+
+    def _expire(self, day):
+        conn = leave_management._connect()
+        try:
+            return [r["id"] for r in leave_management.delete_expired_applications(conn, dt.date.fromisoformat(day))]
+        finally:
+            conn.close()
+
+    def test_unapproved_leave_is_deleted_after_its_last_day(self):
+        pending = self._apply_dates("111", "2099-03-02", "2099-03-04").get_json()["id"]
+        approved = self._apply_dates("222", "2099-03-02", "2099-03-04").get_json()["id"]
+        withdrawn = self._apply_dates("111", "2099-02-02", "2099-02-03").get_json()["id"]
+        self._post(f"/leave/applications/{approved}/approve", "60059")
+        self._post(f"/leave/applications/{approved}/approve", "50033")
+        self._post(f"/leave/applications/{withdrawn}/withdraw", "111")
+        attachments = os.path.join(leave_management.ATTACH_DIR, pending)
+        os.makedirs(attachments)
+
+        self.assertEqual(self._expire("2099-03-04"), [])  # the last day itself has not passed
+        self.assertEqual(self._expire("2099-03-05"), [pending])
+        self.assertEqual(self._get(f"/leave/applications/{pending}", "111").status_code, 404)
+        self.assertEqual(self._get(f"/leave/applications/{approved}", "222").status_code, 200)
+        self.assertEqual(self._get(f"/leave/applications/{withdrawn}", "111").status_code, 200)
+        self.assertFalse(os.path.exists(attachments))
+        self.assertEqual(self._get("/leave/pending-approvals", "60059").get_json(), [])
+        self.assertEqual(self._balance("111", 2099)["available"], 14)
+        notes = self._get("/leave/notifications", "111").get_json()["notifications"]
+        self.assertIn("Leave application deleted", [n["title"] for n in notes])
+
+    def test_partly_approved_leave_is_deleted_too(self):
+        app_id = self._apply_dates("111", "2099-03-02", "2099-03-04").get_json()["id"]
+        self._post(f"/leave/applications/{app_id}/approve", "60059")
+        self.assertEqual(self._expire("2099-03-05"), [app_id])
+
+    def test_backdated_leave_leaves_time_to_approve(self):
+        app_id = self._apply_dates("111", "2099-03-02", "2099-03-04").get_json()["id"]
+        conn = leave_management._connect()
+        conn.execute("UPDATE leave_applications SET submitted_at = '2099-03-05T09:00:00'")
+        conn.close()
+        self.assertEqual(self._expire("2099-03-08"), [])
+        self.assertEqual(self._expire("2099-03-09"), [app_id])
+
+    def test_cleanup_runs_with_the_first_request_of_the_day(self):
+        app_id = self._apply_dates("111", "2099-03-02", "2099-03-04").get_json()["id"]
+        conn = leave_management._connect()
+        conn.execute("UPDATE leave_applications SET from_date='2020-01-01', to_date='2020-01-02', submitted_at='2019-12-30T09:00:00'")
+        conn.close()
+        leave_management.register_leave_routes(
+            app=(app := Flask("next_day")), require_login_token=fake_require_login_token,
+            get_employee_directory=fake_get_employee_directory, admin_department="Information Technology (IT)")
+        resp = app.test_client().get(f"/leave/applications/{app_id}", headers=self._headers("111"))
+        self.assertEqual(resp.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

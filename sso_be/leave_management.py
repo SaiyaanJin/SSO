@@ -61,6 +61,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import uuid
@@ -466,6 +467,51 @@ def check_casual_leave(conn, employee_id, from_date, to_date, day_type, holidays
     return total, balances, None
 
 
+def delete_expired_applications(conn, today):
+    """Delete open applications whose dates have passed without approval.
+
+    Leave applied for after its last day could otherwise be deleted before
+    anyone saw it, so officers get the backdating period to decide on it.
+    Returns the deleted applications. The audit log keeps a trace of them.
+    """
+    grace = dt.timedelta(days=get_config(conn)["allow_backdated_days"])
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        expired = []
+        for r in conn.execute(
+            f"SELECT * FROM leave_applications WHERE status IN ({','.join('?' for _ in OPEN_STATUSES)}) AND to_date < ?",
+            (*OPEN_STATUSES, today.isoformat()),
+        ).fetchall():
+            submitted = (r["submitted_at"] or r["created_at"])[:10]
+            if submitted <= r["to_date"] or dt.date.fromisoformat(submitted) + grace < today:
+                expired.append(r)
+        for r in expired:
+            now = _now_iso()
+            conn.execute("DELETE FROM leave_notifications WHERE leave_application_id = ?", (r["id"],))
+            conn.execute("DELETE FROM leave_applications WHERE id = ?", (r["id"],))  # and its attachment rows
+            conn.execute(
+                "INSERT INTO leave_audit_log (leave_application_id, actor_id, actor_name, actor_role, action, remarks, "
+                "previous_status, new_status, created_at) VALUES (?,'SYSTEM','System','','DELETED',?,?,NULL,?)",
+                (r["id"], f"{r['application_no']} of {r['employee_id']}, {r['from_date']} to {r['to_date']}: "
+                          "not approved before its dates passed.", r["status"], now),
+            )
+            conn.execute(
+                "INSERT INTO leave_notifications (recipient_employee_id, title, message, type, is_read, created_at) "
+                "VALUES (?,?,?,'info',0,?)",
+                (r["employee_id"], "Leave application deleted",
+                 f"Your application {r['application_no']} for {_fmt_date_short(r['from_date'])} to "
+                 f"{_fmt_date_short(r['to_date'])} was not approved before its dates passed, so it was deleted.", now),
+            )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    for r in expired:
+        shutil.rmtree(os.path.join(ATTACH_DIR, r["id"]), ignore_errors=True)
+        logger.info("leave: deleted unapproved application %s, its dates have passed", r["application_no"])
+    return expired
+
+
 def _safe_filename(name: str) -> str:
     name = os.path.basename(name)
     return re.sub(r"[^\w\s\-.()]", "_", name).strip()
@@ -645,6 +691,22 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
             "email": u.get("Email", ""),
         }
 
+    last_cleanup = {"day": None}
+
+    def _clean_up_once_a_day():
+        """Runs with the first leave request of the day, before anyone sees old data."""
+        today = dt.date.today()
+        if last_cleanup["day"] == today:
+            return
+        conn = _connect()
+        try:
+            delete_expired_applications(conn, today)
+            last_cleanup["day"] = today
+        except Exception:
+            logger.exception("leave: could not delete expired applications")
+        finally:
+            conn.close()
+
     def _require_leave_roster(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
@@ -662,6 +724,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
                     403,
                 )
             request.leave_employee = dict(row)
+            _clean_up_once_a_day()
             return view(*args, **kwargs)
         return wrapper
 
