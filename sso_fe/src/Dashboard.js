@@ -1458,7 +1458,8 @@ export default function Dashboard() {
 	const workspaceTools = [
 		{ key: "directory", title: "Employee Directory", sub: "Find colleagues & contacts", icon: "pi pi-address-book", tone: "blue", onClick: fetchEmpData },
 		{ key: "rooms", title: "Conference Rooms", sub: "Check & reserve rooms", icon: "pi pi-calendar", tone: "violet", onClick: () => navigate("/conference-rooms") },
-		{ key: "leave", title: "Leave Management", sub: "Apply, track & approve", icon: "pi pi-calendar-plus", tone: "green", onClick: () => navigate("/leave") },
+		// The leave pages are for the IT department only; the server enforces it
+		...(isIT ? [{ key: "leave", title: "Leave Management", sub: "Apply, track & approve", icon: "pi pi-calendar-plus", tone: "green", onClick: () => navigate("/leave") }] : []),
 		{ key: "circulars", title: "Circulars & HR", sub: "Policies and documents", icon: "pi pi-file-pdf", tone: "amber", onClick: () => navigate("/circulars") },
 	];
 
