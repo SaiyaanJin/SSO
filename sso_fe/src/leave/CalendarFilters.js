@@ -19,7 +19,7 @@ const SCOPE_OPTIONS = [
 ];
 
 export default function CalendarFilters({
-	view, onViewChange, anchorLabel, onPrev, onNext, onToday, onExport,
+	holidaysOnly, view, onViewChange, anchorLabel, onPrev, onNext, onToday, onExport,
 	scope, onScopeChange, canSeeTeam, canSeeDepartment,
 	leaveTypeId, onLeaveTypeChange, leaveTypes, status, onStatusChange, q, onQChange,
 }) {
@@ -40,24 +40,28 @@ export default function CalendarFilters({
 				))}
 			</div>
 			<div className="lv-calendar-toolbar__filters">
-				<span className="lv-search">
-					<Search size={14} />
-					<input className="lv-input" value={q} onChange={(e) => onQChange(e.target.value)} placeholder="Filter employee..."
-						aria-label="Filter by employee name" style={{ width: 160 }} />
-				</span>
-				<select className="lv-select" aria-label="Whose leave" value={scope} onChange={(e) => onScopeChange(e.target.value)}>
-					{scopeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-				</select>
-				<select className="lv-select" aria-label="Leave type" value={leaveTypeId || ""} onChange={(e) => onLeaveTypeChange(e.target.value ? Number(e.target.value) : null)}>
-					<option value="">All Leave Types</option>
-					{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-				</select>
-				<select className="lv-select" aria-label="Status" value={status} onChange={(e) => onStatusChange(e.target.value)}>
-					<option value="all">Approved + Pending</option>
-					<option value="APPROVED">Approved Only</option>
-				</select>
+				{!holidaysOnly && (
+					<>
+						<span className="lv-search">
+							<Search size={14} />
+							<input className="lv-input" value={q} onChange={(e) => onQChange(e.target.value)} placeholder="Filter employee..."
+								aria-label="Filter by employee name" style={{ width: 160 }} />
+						</span>
+						<select className="lv-select" aria-label="Whose leave" value={scope} onChange={(e) => onScopeChange(e.target.value)}>
+							{scopeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+						</select>
+						<select className="lv-select" aria-label="Leave type" value={leaveTypeId || ""} onChange={(e) => onLeaveTypeChange(e.target.value ? Number(e.target.value) : null)}>
+							<option value="">All Leave Types</option>
+							{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+						</select>
+						<select className="lv-select" aria-label="Status" value={status} onChange={(e) => onStatusChange(e.target.value)}>
+							<option value="all">Approved + Pending</option>
+							<option value="APPROVED">Approved Only</option>
+						</select>
+					</>
+				)}
 				<button type="button" className="lv-btn lv-btn--ghost lv-btn--sm" onClick={onExport}
-					title="Download the year's holidays and your approved leave for Outlook or your phone">
+					title={`Download the year's holidays${holidaysOnly ? "" : " and your approved leave"} for Outlook or your phone`}>
 					<CalendarArrowDown size={15} /> Add to Outlook
 				</button>
 			</div>

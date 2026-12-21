@@ -23,6 +23,7 @@ const HOLIDAYS = [
 ];
 
 beforeEach(() => {
+	leaveApi.getCalendar.mockClear();
 	mockQuery = "";
 	leaveApi.getHolidays.mockResolvedValue(HOLIDAYS);
 	leaveApi.getCalendar.mockResolvedValue({ events: [], concentration_alerts: [] });
@@ -46,6 +47,31 @@ test("leave calendar shows holiday names on their dates", async () => {
 	} finally {
 		jest.useRealTimers();
 	}
+});
+
+test("festival names are plain text and do not make a day off", async () => {
+	mockQuery = "view=month&date=2027-08-15";
+	render(<LeaveCalendar me={{ employee_id: "1", role: "EMPLOYEE" }} />);
+	const cell = (await screen.findByText("Raksha Bandhan")).closest(".lv-calendar-cell");
+	expect(cell).toHaveTextContent(/^17/);
+	expect(cell).not.toHaveClass("lv-calendar-cell--off");
+	expect(cell).not.toHaveClass("lv-calendar-cell--holiday");
+});
+
+test.each(["month", "week", "day", "agenda", "year"])("holidays only: the %s view has no leave and no way to apply", async (view) => {
+	mockQuery = `view=${view}&date=2027-03-26`;
+	const { container } = render(<LeaveCalendar holidaysOnly />);
+	await screen.findByText("Good Friday");
+	expect(leaveApi.getCalendar).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByText("Good Friday"));
+	expect(container.querySelector(".lv-selection, .lv-plan-btn, .lv-legend, select, input")).toBeNull();
+	expect(container).not.toHaveTextContent(/apply|approved|pending/i);
+});
+
+test("holidays only: says so when the holidays cannot be loaded", async () => {
+	leaveApi.getHolidays.mockRejectedValue(new Error("Your session has expired."));
+	render(<LeaveCalendar holidaysOnly />);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Your session has expired.");
 });
 
 test("finds the long breaks of 2027", () => {

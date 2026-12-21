@@ -7,6 +7,7 @@ import AdminConsole from "./AdminConsole.js";
 import ConferenceBookingPage from "./conference/ConferenceBookingPage.js";
 import CircularsPage from "./CircularsPage.js";
 import LeavePage from "./leave/LeavePage.js";
+import HolidaysPage from "./leave/HolidaysPage.js";
 import { ThemeContext, ThemeToggle } from "./components/ThemeContext.js";
 import { keepSessionAlive, restoreSession } from "./session.js";
 import "./App.css";
@@ -63,6 +64,7 @@ export default function App() {
 						<Route path="conference-rooms" element={<ConferenceBookingPage />} />
 						<Route path="circulars" element={<CircularsPage />} />
 						<Route path="leave/*" element={<LeavePage />} />
+						<Route path="holidays" element={<HolidaysPage />} />
 					</Routes>}
 				</div>
 			</div>

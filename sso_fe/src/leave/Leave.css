@@ -1036,6 +1036,7 @@ html[data-theme="dark"] .lv-alert--error { background: rgba(244, 63, 94, 0.16); 
 .lv-calendar-cell--outside { background: var(--lv-surface-alt); opacity: 0.5; }
 .lv-calendar-cell--holiday .lv-calendar-cell__date { color: var(--lv-red); }
 .lv-calendar-holiday { font-size: 0.7rem; font-weight: 750; line-height: 1.25; padding: 0 6px; color: var(--lv-red); overflow-wrap: break-word; }
+.lv-calendar-festival { font-size: 0.7rem; font-weight: 600; line-height: 1.25; padding: 0 6px; color: var(--lv-text-muted); overflow-wrap: break-word; }
 .lv-calendar-cell--today { background: var(--lv-teal-tint); }
 /* Weekends and holidays; after --today so today keeps the stripes too */
 .lv-calendar-cell--off {
@@ -1140,8 +1141,8 @@ html[data-theme="dark"] .lv-alert--error { background: rgba(244, 63, 94, 0.16); 
 h2.lv-calendar-toolbar__title { margin: 0 0 0 6px; text-align: left; }
 
 .lv-calendar-hint { margin: 0 0 12px; }
-.lv-calendar-cell { cursor: pointer; }
-.lv-calendar-cell:hover { box-shadow: inset 0 0 0 1px var(--lv-border-bright); }
+.lv-calendar-grid:not(.lv-calendar-grid--readonly) .lv-calendar-cell { cursor: pointer; }
+.lv-calendar-grid:not(.lv-calendar-grid--readonly) .lv-calendar-cell:not(.lv-calendar-cell--selected):hover { box-shadow: inset 0 0 0 1px var(--lv-border-bright); }
 button.lv-calendar-cell__date { border: none; background: none; font-family: inherit; align-self: flex-start; cursor: pointer; border-radius: 6px; }
 /* A tint over the cell, so weekend and holiday stripes stay visible */
 .lv-calendar-cell.lv-calendar-cell--selected { box-shadow: inset 0 0 0 100vmax rgba(var(--sso-accent-rgb), 0.16); }
@@ -1219,7 +1220,7 @@ button.lv-calendar-cell__date { border: none; background: none; font-family: inh
 	.lv-calendar-cell { min-height: 80px; }
 	.lv-calendar-band__name { display: none; }
 	.lv-calendar-cell { padding: 4px 3px; }
-	.lv-calendar-holiday { font-size: 0.55rem; padding: 0 2px; letter-spacing: -0.02em; }
+	.lv-calendar-holiday, .lv-calendar-festival { font-size: 0.55rem; padding: 0 2px; letter-spacing: -0.02em; }
 	.lv-segmented { width: 100%; }
 	.lv-segmented button { flex: 1; padding: 9px 4px; }
 	.lv-selection .lv-btn { flex: 1; }

@@ -7,6 +7,7 @@ import CalendarFilters, { VIEW_SHORTCUTS } from "./CalendarFilters";
 import LeaveImpact from "./LeaveImpact";
 import YearOverview from "./YearOverview";
 import { buildCalendarFile, downloadBlob } from "./calendarFile";
+import { FESTIVALS } from "./festivals";
 import PriorityBadge from "./PriorityBadge";
 import { LongBreakKey, LongBreakOutlines } from "./LongBreaks";
 import { breaksOn, breakTooltip, findLongBreaks, holidayTooltip, isNonWorkingDay, useHolidays } from "./useHolidays";
@@ -41,7 +42,8 @@ function eventTooltip(e, prio) {
 	return `${e.employee_name}\n${e.leave_type_name}\n${formatDateCompact(e.from_date)} – ${formatDateCompact(e.to_date)}\n${e.is_pending ? "Pending Approval" : "Approved Leave"}${prioText}`;
 }
 
-export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onSelectApplication, onPlan, refreshKey, toastRef }) {
+/** With holidaysOnly nobody's leave is loaded or shown, and no leave can be planned. */
+export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees = [], leaveTypes = [], onSelectApplication, onPlan, refreshKey, toastRef }) {
 	// View and date live in the address, so Back, reload and shared links keep them
 	const [params, setParams] = useSearchParams();
 	const view = Object.values(VIEW_SHORTCUTS).includes(params.get("view")) ? params.get("view") : "month";
@@ -55,15 +57,17 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 	const [hiddenIds, setHiddenIds] = useState(new Set());
 	const [events, setEvents] = useState([]);
 	const [alerts, setAlerts] = useState([]);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(!holidaysOnly);
 	const [loadFailed, setLoadFailed] = useState(false);
-	const holidays = useHolidays();
+	const [holidayError, setHolidayError] = useState("");
+	const holidays = useHolidays(setHolidayError);
 
 	const { from, to } = rangeFor(view, anchor);
 	const canSeeTeam = me.role === "REPORTING_OFFICER";
 	const canSeeDepartment = true;
 
 	useEffect(() => {
+		if (holidaysOnly) return undefined;
 		let active = true;
 		setLoading(true);
 		setLoadFailed(false);
@@ -76,7 +80,7 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 			.catch(() => { if (active) { setEvents([]); setAlerts([]); setLoadFailed(true); } })
 			.finally(() => { if (active) setLoading(false); });
 		return () => { active = false; };
-	}, [from, to, leaveTypeId, status, scope, me.employee_id, refreshKey]);
+	}, [holidaysOnly, from, to, leaveTypeId, status, scope, me.employee_id, refreshKey]);
 
 	useEffect(() => {
 		const onKeyDown = (e) => {
@@ -139,17 +143,17 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 		const year = anchor.slice(0, 4);
 		const range = { from: `${year}-01-01`, to: `${year}-12-31` };
 		try {
-			const res = await leaveApi.getCalendar({ ...range, employee_id: me.employee_id, status: "APPROVED" });
+			const res = holidaysOnly ? {} : await leaveApi.getCalendar({ ...range, employee_id: me.employee_id, status: "APPROVED" });
 			const entries = [
 				...Object.keys(holidays).filter((d) => d >= range.from && d <= range.to)
 					.map((d) => ({ id: `holiday-${d}`, title: `Holiday: ${holidays[d].label}`, from: d, to: d })),
 				...(res.events || []).map((e) => ({ id: e.application_id, title: `On leave (${e.leave_type_name})`, from: e.from_date, to: e.to_date })),
 			];
 			if (entries.length === 0) {
-				toastRef?.current?.show({ severity: "info", summary: `Nothing to export for ${year}`, detail: "There are no holidays or approved leave in this year." });
+				toastRef?.current?.show({ severity: "info", summary: `Nothing to export for ${year}`, detail: `There are no holidays${holidaysOnly ? "" : " or approved leave"} in this year.` });
 				return;
 			}
-			downloadBlob(new Blob([buildCalendarFile(entries)], { type: "text/calendar;charset=utf-8" }), `leave-calendar-${year}.ics`);
+			downloadBlob(new Blob([buildCalendarFile(entries)], { type: "text/calendar;charset=utf-8" }), `${holidaysOnly ? "erldc-holidays" : "leave-calendar"}-${year}.ics`);
 		} catch (err) {
 			toastRef?.current?.show({ severity: "error", summary: "Could not export the calendar", detail: err.message });
 		}
@@ -169,12 +173,15 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 		const holiday = holidays[date];
 		const dayBreaks = breaksOn(date, breaks);
 		return (
-			<div key={date} onClick={() => pickDay(date)}
+			<div key={date} onClick={holidaysOnly ? undefined : () => pickDay(date)}
 				className={`lv-calendar-cell ${selected && date >= selected.from && date <= selected.to ? "lv-calendar-cell--selected" : ""} ${outside ? "lv-calendar-cell--outside" : ""} ${isNonWorkingDay(date, holidays) ? "lv-calendar-cell--off" : ""} ${holiday ? "lv-calendar-cell--holiday" : ""} ${isToday ? "lv-calendar-cell--today" : ""} ${dayBreaks.length ? "lv-long-break" : ""}`}
 				title={dayBreaks.map(breakTooltip).join("\n") || undefined}>
 				<LongBreakOutlines date={date} breaks={breaks} from={from} to={to} />
-				<button type="button" className="lv-calendar-cell__date" aria-label={`Select ${formatDateHuman(date)}`}>{Number(date.slice(8, 10))}</button>
+				{holidaysOnly
+					? <span className="lv-calendar-cell__date">{Number(date.slice(8, 10))}</span>
+					: <button type="button" className="lv-calendar-cell__date" aria-label={`Select ${formatDateHuman(date)}`}>{Number(date.slice(8, 10))}</button>}
 				{holiday && <div className="lv-calendar-holiday" title={holidayTooltip(holiday)}>{holiday.label}</div>}
+				{FESTIVALS[date] && <div className="lv-calendar-festival">{FESTIVALS[date]}</div>}
 				<div className="lv-calendar-bands">
 					{dayEvents.map((e, idx) => {
 						const prio = priorityMap[e.application_id];
@@ -202,6 +209,7 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 	return (
 		<div className="lv-panel">
 			<CalendarFilters
+				holidaysOnly={holidaysOnly}
 				view={view} onViewChange={(v) => show(v, anchor)} onExport={exportCalendar}
 				anchorLabel={label}
 				onPrev={() => show(view, step(view, anchor, -1))}
@@ -227,6 +235,12 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 				</div>
 			)}
 
+			{holidaysOnly && holidayError && (
+				<div className="lv-alert lv-alert--error" role="alert" style={{ marginBottom: 16 }}>
+					<AlertTriangle size={18} /> <span>The holidays could not be loaded. {holidayError}</span>
+				</div>
+			)}
+
 			{selected ? (
 				<div className="lv-selection">
 					<div className="lv-selection__text">
@@ -239,7 +253,7 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 					</button>
 					<button type="button" className="lv-icon-btn" onClick={() => setSelection(null)} aria-label="Clear selected dates" title="Clear (Esc)"><X size={16} /></button>
 				</div>
-			) : (view === "month" || view === "week") && (
+			) : !holidaysOnly && (view === "month" || view === "week") && (
 				<p className="lv-field-hint lv-calendar-hint">Click a day, or two days for a range, to see who is away and apply for leave.</p>
 			)}
 
@@ -248,41 +262,47 @@ export default function LeaveCalendar({ me, employees = [], leaveTypes = [], onS
 					{loading ? (
 						<div className="lv-skeleton" style={{ height: 420, borderRadius: 18 }} />
 					) : view === "agenda" ? (
-						<AgendaList events={visibleEvents} priorityMap={priorityMap} onSelect={onSelectApplication}
+						<AgendaList holidaysOnly={holidaysOnly} events={visibleEvents} priorityMap={priorityMap} onSelect={onSelectApplication}
 							holidays={Object.keys(holidays).filter((d) => d >= from && d <= to).map((d) => ({ date: d, ...holidays[d] }))} />
 					) : view === "year" ? (
 						<YearOverview year={anchor.slice(0, 4)} holidays={holidays} breaks={breaks} byDate={byDate}
 							onOpenMonth={(date) => show("month", date)} onPlan={onPlan} />
 					) : (
 						<>
-							<div className={`lv-calendar-grid ${view === "day" ? "lv-calendar-grid--day" : ""}`}>
+							<div className={`lv-calendar-grid ${view === "day" ? "lv-calendar-grid--day" : ""} ${holidaysOnly ? "lv-calendar-grid--readonly" : ""}`}>
 								{view !== "day" && WEEKDAY_LABELS.map((w) => <div key={w} className="lv-calendar-weekday">{w}</div>)}
 								{days.map((d) => renderCell(d, view === "month" && d.slice(0, 7) !== anchorMonth))}
 							</div>
 							<ul className="lv-break-key">
 								<li><span className="lv-key-swatch lv-daypicker__day--off" aria-hidden="true" /> Weekend or holiday</li>
-								<li><span className="lv-key-swatch lv-key-swatch--leave" aria-hidden="true" /> Approved leave</li>
-								<li><span className="lv-key-swatch lv-key-swatch--leave lv-calendar-band--pending" aria-hidden="true" /> Pending leave</li>
+								{!holidaysOnly && (
+									<>
+										<li><span className="lv-key-swatch lv-key-swatch--leave" aria-hidden="true" /> Approved leave</li>
+										<li><span className="lv-key-swatch lv-key-swatch--leave lv-calendar-band--pending" aria-hidden="true" /> Pending leave</li>
+									</>
+								)}
 							</ul>
 							<LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />
 						</>
 					)}
 				</div>
-				<CalendarLegend employees={employees} hiddenIds={hiddenIds} onToggle={toggleEmployee}
-					onShowAll={() => setHiddenIds(new Set())} onHideAll={() => setHiddenIds(new Set(employees.map((e) => e.employee_id)))} />
+				{!holidaysOnly && (
+					<CalendarLegend employees={employees} hiddenIds={hiddenIds} onToggle={toggleEmployee}
+						onShowAll={() => setHiddenIds(new Set())} onHideAll={() => setHiddenIds(new Set(employees.map((e) => e.employee_id)))} />
+				)}
 			</div>
 		</div>
 	);
 }
 
-function AgendaList({ events, holidays = [], priorityMap = {}, onSelect }) {
+function AgendaList({ holidaysOnly, events, holidays = [], priorityMap = {}, onSelect }) {
 	const sorted = [...holidays.map((h) => ({ ...h, from_date: h.date, isHoliday: true })), ...events]
 		.sort((a, b) => a.from_date.localeCompare(b.from_date));
 	if (sorted.length === 0) {
 		return (
 			<div className="lv-empty">
 				<CalendarX2 size={32} />
-				<strong>No leave or holidays in this month.</strong>
+				<strong>{holidaysOnly ? "No holidays in this month." : "No leave or holidays in this month."}</strong>
 			</div>
 		);
 	}

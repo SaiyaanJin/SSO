@@ -4,17 +4,17 @@ import { addDaysISO, formatDateCompact, startOfWeekISO } from "./utils";
 
 const MAX_WORKING_DAYS_FOR_LONG_BREAK = 3;
 
-/** Declared office holidays as { "YYYY-MM-DD": { label, note } }. */
-export function useHolidays() {
+/** Declared office holidays as { "YYYY-MM-DD": { label, note } }. onError must be stable. */
+export function useHolidays(onError) {
 	const [holidays, setHolidays] = useState({});
 
 	useEffect(() => {
 		let active = true;
 		leaveApi.getHolidays()
 			.then((rows) => { if (active) setHolidays(holidaysByDate(rows)); })
-			.catch(() => {});
+			.catch((err) => { if (active) onError?.(err.message); });
 		return () => { active = false; };
-	}, []);
+	}, [onError]);
 
 	return holidays;
 }

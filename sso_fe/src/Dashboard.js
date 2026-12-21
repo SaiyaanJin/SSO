@@ -1580,6 +1580,12 @@ export default function Dashboard() {
 							)}
 						</MenuButton>
 
+						<button type="button" className="dx-glass-btn" aria-label="ERLDC Holidays" title="ERLDC Holidays"
+							onClick={() => navigate("/holidays")}>
+							<i className="pi pi-calendar" aria-hidden="true" />
+							<span className="dx-glass-btn__label">ERLDC Holidays</span>
+						</button>
+
 						<MenuButton
 							buttonClassName="dx-glass-btn dx-user-btn"
 							ariaLabel="Account menu"

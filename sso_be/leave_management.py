@@ -992,8 +992,7 @@ def register_leave_routes(app, require_login_token, get_employee_directory, admi
         return jsonify({"message": "Leave type updated."})
 
     @bp.route("/leave/holidays", methods=["GET"])
-    @require_login_token
-    @_require_leave_roster
+    @require_login_token  # every signed-in user, for the ERLDC Holidays page
     def list_holidays():
         conn = _connect()
         try:

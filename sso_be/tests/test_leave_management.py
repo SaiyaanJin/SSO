@@ -129,6 +129,12 @@ class LeaveManagementTestCase(unittest.TestCase):
         resp = self._get("/leave/applications", "333")
         self.assertEqual(resp.status_code, 403)
 
+    def test_non_roster_user_sees_holidays_but_no_leave(self):
+        self.assertEqual(self._get("/leave/holidays", "333").status_code, 200)
+        self.assertEqual(self._get("/leave/calendar?from=2027-01-01&to=2027-12-31", "333").status_code, 403)
+        self.assertEqual(self._post("/leave/holidays", "333", {"holiday_date": "2027-01-01", "name": "X"}).status_code, 403)
+        self.assertEqual(self.client.get("/leave/holidays").status_code, 401)
+
     def test_it_employee_allowed_and_hierarchy_correct(self):
         resp = self._get("/leave/me", "111")  # Alice
         self.assertEqual(resp.status_code, 200)

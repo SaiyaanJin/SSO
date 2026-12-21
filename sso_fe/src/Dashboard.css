@@ -1418,6 +1418,7 @@ html[data-theme="dark"] .dx-search {
 }
 
 @media (max-width: 480px) {
+	.dx-topbar .dx-chev,
 	.dx-brand__text {
 		display: none;
 	}
@@ -1428,6 +1429,20 @@ html[data-theme="dark"] .dx-search {
 
 	.dx-search__kbd {
 		display: none;
+	}
+}
+
+@media (max-width: 380px) {
+	.dx-topbar .dx-brand__logo {
+		padding: 6px 8px;
+	}
+
+	.dx-topbar .dx-brand__logo img {
+		height: 26px;
+	}
+
+	.dx-topbar__actions {
+		gap: 4px;
 	}
 }
 

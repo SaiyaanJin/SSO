@@ -1,0 +1,36 @@
+/**
+ * Festival names shown in the calendar's date cells, for information only.
+ * These are not office holidays and do not affect leave. Declared holidays,
+ * such as Janmashtami and Diwali, come from the backend and are not repeated here.
+ */
+export const FESTIVALS = {
+	"2026-12-25": "Christmas",
+	"2027-01-01": "New Year's Day",
+	"2027-01-15": "Makar Sankranti",
+	"2027-03-06": "Maha Shivaratri",
+	"2027-03-21": "Holika Dahan",
+	"2027-03-22": "Holi",
+	"2027-04-15": "Ram Navami",
+	"2027-07-05": "Rath Yatra",
+	"2027-08-17": "Raksha Bandhan",
+	"2027-09-04": "Ganesh Chaturthi",
+	"2027-09-17": "Vishwakarma Puja",
+	"2027-09-29": "Mahalaya",
+	"2027-09-30": "Durga Puja, Pratipada",
+	"2027-10-01": "Durga Puja, Dwitiya",
+	"2027-10-02": "Durga Puja, Tritiya",
+	"2027-10-03": "Durga Puja, Chaturthi",
+	"2027-10-04": "Durga Puja, Panchami",
+	"2027-10-05": "Durga Puja, Shashthi",
+	"2027-10-06": "Durga Puja, Saptami",
+	"2027-10-09": "Durga Puja, Dashami",
+	"2027-10-27": "Dhanteras",
+	"2027-10-28": "Kali Puja",
+	"2027-10-30": "Govardhan Puja",
+	"2027-10-31": "Bhai Dooj",
+	"2027-11-04": "Chhath Puja, Sandhya Arghya",
+	"2027-11-05": "Chhath Puja, Usha Arghya",
+	"2027-11-07": "Jagaddhatri Puja",
+	"2027-12-25": "Christmas",
+	"2028-01-01": "New Year's Day",
+};
