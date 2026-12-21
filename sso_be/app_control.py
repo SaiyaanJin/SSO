@@ -93,22 +93,37 @@ if (Test-Path $p) { Remove-Item $p -Force }
 'removed'
 """
 
-# 3076: would have been blocked. 3089 with the same ActivityId: who signed it.
+# 3076: would have been blocked. 3089 with the same ActivityId: one event per
+# signature on the file. Windows often logs a placeholder "Unknown" signature
+# next to the real one, so every real signer is kept, not just the first.
 _REPORT = r"""
-$found = @{}; $signer = @{}
+$found = @{}; $signer = @{}; $issuer = @{}
 Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-CodeIntegrity/Operational'; Id = 3076, 3089 } -ErrorAction SilentlyContinue |
 ForEach-Object {
     $d = @{}; foreach ($n in ([xml]$_.ToXml()).Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+    $a = "$($_.ActivityId)"
     if ($_.Id -eq 3089) {
-        if ($d['PublisherName'] -and -not $signer["$($_.ActivityId)"]) { $signer["$($_.ActivityId)"] = $d['PublisherName'] }
+        if ($d['PublisherName'] -and $d['PublisherName'] -ne 'Unknown') {
+            if (-not $signer[$a]) { $signer[$a] = New-Object System.Collections.Generic.List[string]; $issuer[$a] = New-Object System.Collections.Generic.List[string] }
+            if (-not $signer[$a].Contains($d['PublisherName'])) { $signer[$a].Add($d['PublisherName']) }
+            if ($d['IssuerName'] -and $d['IssuerName'] -ne 'Unknown' -and -not $issuer[$a].Contains($d['IssuerName'])) { $issuer[$a].Add($d['IssuerName']) }
+        }
     } elseif ($d['PolicyName'] -eq '__NAME__') {
         $k = "$($d['File Name'])|$($d['SHA256 Hash'])"
-        if ($found[$k]) { $found[$k].times++ }
+        if ($found[$k]) { $found[$k].times++; $found[$k].activities += $a }
         else { $found[$k] = [PSCustomObject]@{ file = $d['File Name']; product = $d['ProductName']; version = $d['FileVersion']
-            startedBy = $d['Process Name']; sha256 = $d['SHA256 Hash']; last = $_.TimeCreated.ToString('s'); times = 1; activity = "$($_.ActivityId)"; publisher = '' } }
+            startedBy = $d['Process Name']; sha256 = $d['SHA256 Hash']; last = $_.TimeCreated.ToString('s'); times = 1
+            activities = @($a); publisher = ''; issuer = '' } }
     }
 }
-foreach ($f in $found.Values) { $f.publisher = [string]$signer[$f.activity] }
+foreach ($f in $found.Values) {
+    $p = @(); $i = @()
+    foreach ($a in $f.activities) { if ($signer[$a]) { $p += $signer[$a]; $i += $issuer[$a] } }
+    $p = @($p | Select-Object -Unique); $i = @($i | Select-Object -Unique)
+    $f.publisher = if ($p.Count) { $p -join '; ' } else { 'Unsigned' }
+    $f.issuer = $i -join '; '
+    $f.PSObject.Properties.Remove('activities')
+}
 ConvertTo-Json @($found.Values) -Compress -Depth 3
 """
 
@@ -157,15 +172,15 @@ def run(command, names):
         ok, out, err = (False, "", reason) if reason else ldapcode._execute_remote(host, script, 300)
         if ok and command == "report":
             items = json.loads(out or "[]")
-            rows += [{"pc": name, **{k: v for k, v in i.items() if k != "activity"}} for i in items]
+            rows += [{"pc": name, **i} for i in items]
             out = f"{len(items)} different files would have been blocked"
         failed += not ok
         print(f"{name}: {out if ok else 'FAILED: ' + (err or out)}")
     if command == "report" and rows:
         path = os.path.join(OUT, f"would_block_{time.strftime('%Y-%m-%d_%H%M')}.csv")
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, ["pc", "publisher", "product", "version", "file", "startedBy", "times", "last",
-                                        "sha256"])
+            writer = csv.DictWriter(f, ["pc", "publisher", "issuer", "product", "version", "file", "startedBy", "times",
+                                        "last", "sha256"], extrasaction="ignore")
             writer.writeheader()
             writer.writerows(sorted(rows, key=lambda r: (r["publisher"] or "", r["file"] or "", r["pc"])))
         print(f"Saved {path}")
