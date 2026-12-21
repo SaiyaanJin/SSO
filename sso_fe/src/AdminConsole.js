@@ -7,6 +7,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
+import { InstallerState, InstallRequests, StepUpDialog, approveFileStep } from "./SoftwareApproval";
 import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
 import { Menu } from "primereact/menu";
@@ -162,6 +163,12 @@ export default function AdminConsole() {
 	const [installFilename,       setInstallFilename]       = useState("");
 	const [installSilentArgs,     setInstallSilentArgs]     = useState("");
 	const [installBulkMode,       setInstallBulkMode]       = useState(false);
+	const [installReason,         setInstallReason]         = useState("");
+	const [installRequests,       setInstallRequests]       = useState([]);
+	const [installMe,             setInstallMe]             = useState(null);   // { id, approver }
+	const [installReqLoading,     setInstallReqLoading]     = useState(false);
+	const [installReqError,       setInstallReqError]       = useState("");
+	const [stepUp,                setStepUp]                = useState(null);   // step waiting for password + code
 	const [installResultDialog,   setInstallResultDialog]   = useState(false);
 	const [installResult,         setInstallResult]         = useState(null);
 
@@ -924,7 +931,7 @@ export default function AdminConsole() {
 			await axios.post(`${API_BASE}/admin/software/upload`, formData, {
 				headers: { Token: localStorage.getItem("token"), "Content-Type": "multipart/form-data" },
 			});
-			toast("success", "Uploaded", `${file.name} uploaded to repository.`);
+			toast("success", "Uploaded", "The file is being checked. It stays locked until it is approved.");
 			fetchSoftwareRepo();
 		} catch (err) {
 			toast("error", "Upload Failed", err.response?.data?.error || err.message);
@@ -934,15 +941,64 @@ export default function AdminConsole() {
 		}
 	};
 
-	const handleDeleteInstaller = async (filename) => {
-		if (!window.confirm(`Delete "${filename}" from the repository?`)) return;
+	const fetchInstallRequests = useCallback(async () => {
+		setInstallReqLoading(true);
 		try {
-			await axios.delete(`${API_BASE}/admin/software/repo/${encodeURIComponent(filename)}`, getHeaders());
-			toast("success", "Deleted", `${filename} removed from repository.`);
-			fetchSoftwareRepo();
+			const res = await axios.get(`${API_BASE}/admin/software/requests`, getHeaders());
+			setInstallRequests(res.data.requests);
+			setInstallMe(res.data.me);
+			setInstallReqError("");
 		} catch (err) {
-			toast("error", "Delete Failed", err.response?.data?.error || err.message);
+			setInstallReqError(err.response?.data?.error || err.message);
+		} finally {
+			setInstallReqLoading(false);
 		}
+	}, [getHeaders]);
+
+	const refreshInstalls = useCallback(() => { fetchSoftwareRepo(); fetchInstallRequests(); }, [fetchSoftwareRepo, fetchInstallRequests]);
+
+	useEffect(() => { if (activeTab === "computers") refreshInstalls(); }, [activeTab, refreshInstalls]);
+
+	// Follow a running check or installation; nothing is polled otherwise
+	const installsMoving = softwareRepoFiles.some(f => f.status === "checking") || installRequests.some(r => r.status === "running");
+	useEffect(() => {
+		if (!installsMoving) return undefined;
+		const timer = setInterval(refreshInstalls, 8000);
+		return () => clearInterval(timer);
+	}, [installsMoving, refreshInstalls]);
+
+	// Steps that cannot start anything on a PC need no code
+	const softwareAction = async (send) => {
+		try {
+			const res = await send();
+			toast("success", "Done", res.data.message);
+		} catch (err) {
+			toast("error", "Not Done", err.response?.data?.error || err.message);
+		}
+		refreshInstalls();
+	};
+
+	const handleDeleteInstaller = (filename) => {
+		if (!window.confirm(`Delete "${filename}" from the repository?`)) return;
+		softwareAction(() => axios.delete(`${API_BASE}/admin/software/repo/${encodeURIComponent(filename)}`, getHeaders()));
+	};
+
+	const handleRejectInstaller = (file) => {
+		if (!window.confirm(`Reject "${file.name}"? It stays locked.`)) return;
+		softwareAction(() => axios.post(`${API_BASE}/admin/software/repo/${encodeURIComponent(file.name)}/reject`, {}, getHeaders()));
+	};
+
+	const handleStopRequest = (r, decision) => {
+		const note = decision === "reject" ? window.prompt("Why is this request rejected? (optional)") : "";
+		if (note === null || (decision === "cancel" && !window.confirm("Cancel this install request?"))) return;
+		softwareAction(() => axios.post(`${API_BASE}/admin/software/requests/${r.id}/${decision}`, { note }, getHeaders()));
+	};
+
+	const handleStepUpDone = (message, step) => {
+		setStepUp(null);
+		if (step.body.action === "install") setInstallSoftwareDialog(false);
+		toast("success", step.title, message);
+		refreshInstalls();
 	};
 
 	// ── Install Software ────────────────────────────────────────────────
@@ -951,32 +1007,20 @@ export default function AdminConsole() {
 		setInstallBulkMode(bulk);
 		setInstallFilename("");
 		setInstallSilentArgs("");
-		if (softwareRepoFiles.length === 0) fetchSoftwareRepo();
+		setInstallReason("");
+		fetchSoftwareRepo();
 		setInstallSoftwareDialog(true);
 	};
 
-	const handleInstallSoftware = async () => {
-		if (!installFilename) { toast("warn", "Select Installer", "Please select an installer from the repo."); return; }
-		setSubmitting(true);
-		try {
-			if (installBulkMode) {
-				const computer_ids = selectedComputers.map(c => c.Emp_id);
-				const data = await runRemoteJob("/admin/computers/bulk-install",
-					{ computer_ids, filename: installFilename, silent_args: installSilentArgs });
-				setInstallResult({ type: "bulk-install", ...data });
-				setInstallResultDialog(true);
-				toast("info", "Bulk Install Complete", `Success: ${data.success?.length || 0}, Failed: ${data.failed?.length || 0}`);
-			} else {
-				const data = await runRemoteJob(`/admin/computers/${installTarget.Emp_id}/install-software`,
-					{ filename: installFilename, silent_args: installSilentArgs });
-				toast("success", "Install Success", data.message);
-			}
-			setInstallSoftwareDialog(false);
-		} catch (err) {
-			toast("error", "Install Failed", err.response?.data?.error || err.message);
-		} finally {
-			setSubmitting(false);
-		}
+	const handleInstallSoftware = () => {
+		const pcs = installBulkMode ? selectedComputers : [installTarget];
+		const file = softwareRepoFiles.find(f => f.name === installFilename);
+		setStepUp({
+			title: "Request installation",
+			rows: [["File", file.name], ["Publisher", file.checks?.signature?.text], ["Switches", installSilentArgs || "Chosen automatically"], ["Reason", installReason]],
+			pcs: pcs.map(c => `${c.Name?.replace(/\$$/, "")}${computerIps[c.Emp_id] ? ` · ${computerIps[c.Emp_id]}` : ""}`),
+			body: { action: "install", filename: file.name, silent_args: installSilentArgs, reason: installReason, computer_ids: pcs.map(c => c.Emp_id) },
+		});
 	};
 
 	// ── Scan & Install Updates ──────────────────────────────────────────
@@ -2164,11 +2208,12 @@ export default function AdminConsole() {
 				{/* ── SOFTWARE REPOSITORY PANEL ────────────────────────── */}
 				{activeTab === "computers" && (
 					<div className="software-repo-panel">
-						<div className="software-repo-header" onClick={() => { setSoftwareRepoOpen(!softwareRepoOpen); if (!softwareRepoOpen && softwareRepoFiles.length === 0) fetchSoftwareRepo(); }}>
+						<div className="software-repo-header" onClick={() => { setSoftwareRepoOpen(!softwareRepoOpen); }}>
 							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 								<i className="pi pi-server" style={{ fontSize: "1.1rem", color: "var(--sso-info)" }} />
 								<span style={{ fontWeight: 800, fontSize: "0.92rem", color: "var(--sso-ink)" }}>Software Repository</span>
 								<span className="software-repo-badge">{softwareRepoFiles.length} installer{softwareRepoFiles.length !== 1 ? "s" : ""}</span>
+								{softwareRepoFiles.some(f => f.status === "pending") && <span className="sa-chip sa-chip--amber"><i className="pi pi-lock" /> {softwareRepoFiles.filter(f => f.status === "pending").length} locked</span>}
 							</div>
 							<i className={`pi ${softwareRepoOpen ? "pi-chevron-up" : "pi-chevron-down"}`} style={{ color: "var(--sso-ink-3)" }} />
 						</div>
@@ -2200,6 +2245,7 @@ export default function AdminConsole() {
 												<div className="software-repo-card__info">
 													<strong title={f.name}>{f.name}</strong>
 													<span>{f.sizeMB} MB · {f.extension.toUpperCase()}</span>
+													<InstallerState file={f} me={installMe} onApprove={file => setStepUp(approveFileStep(file))} onReject={handleRejectInstaller} />
 												</div>
 												<button className="software-repo-card__delete" onClick={() => handleDeleteInstaller(f.name)} title="Delete">
 													<i className="pi pi-trash" />
@@ -2211,6 +2257,11 @@ export default function AdminConsole() {
 							</div>
 						)}
 					</div>
+				)}
+
+				{activeTab === "computers" && (
+					<InstallRequests requests={installRequests} files={softwareRepoFiles} me={installMe} loading={installReqLoading}
+						error={installReqError} onRefresh={refreshInstalls} onApprove={setStepUp} onStop={handleStopRequest} />
 				)}
 
 				{/* ── PRINTERS PANEL ───────────────────────────────────── */}
@@ -3165,9 +3216,10 @@ export default function AdminConsole() {
 					<label>Select Installer from Repository *</label>
 					<Dropdown
 						value={installFilename}
-						options={softwareRepoFiles.map(f => ({ label: `${f.name} (${f.sizeMB} MB)`, value: f.name }))}
+						options={softwareRepoFiles.filter(f => f.status === "approved").map(f => ({ label: `${f.name} (${f.sizeMB} MB)`, value: f.name }))}
 						onChange={e => setInstallFilename(e.value)}
-						placeholder="Choose an installer..."
+						placeholder="Choose an approved installer..."
+						emptyMessage="No approved installer yet. Upload one, then an approver has to approve it."
 						style={{ width: "100%" }}
 						filter filterPlaceholder="Search installers..."
 					/>
@@ -3176,17 +3228,23 @@ export default function AdminConsole() {
 					<label>Silent Install Arguments <span style={{ color: "var(--sso-ink-3)", fontWeight: 400, fontSize: "0.78rem" }}>(optional — e.g. /qn /norestart)</span></label>
 					<InputText value={installSilentArgs} onChange={e => setInstallSilentArgs(e.target.value)} placeholder="Leave empty for defaults" />
 				</div>
+				<div className="admin-field">
+					<label htmlFor="install-reason">Reason *</label>
+					<InputText id="install-reason" value={installReason} onChange={e => setInstallReason(e.target.value)} maxLength={300} placeholder="Who needs it and what for" />
+				</div>
 				<div className="admin-confirm-box" style={{ background: "rgba(2,132,199,0.06)", borderColor: "rgba(2,132,199,0.18)" }}>
 					<i className="pi pi-info-circle" style={{ fontSize: "1.2rem", color: "var(--sso-info)" }} />
 					<div style={{ fontSize: "0.84rem", color: "var(--sso-ink-2)" }}>
-						The installer will be copied to the target PC via admin share (\\hostname\C$\Temp) and executed silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. A per-user setup (such as VSCodeUserSetup) is installed only for the person signed in on that PC; use the all-users (system) setup to install for everyone. An installer still running after 20 minutes is stopped.
+						You confirm this with your password and an emailed code. Then Tapobrata Paul or A. B. Sengupta has to approve it; the installation starts right after that and runs silently. If you leave the arguments empty, the right silent switches are chosen from the installer type. A per-user setup (such as VSCodeUserSetup) is installed only for the person signed in on that PC; use the all-users (system) setup to install for everyone. An installer still running after 20 minutes is stopped.
 					</div>
 				</div>
 				<div className="admin-dialog-footer">
 					<Button label="Cancel" icon="pi pi-times" className="p-button-text p-button-secondary" onClick={() => setInstallSoftwareDialog(false)} disabled={submitting} />
-					<Button label={submitting ? "Installing..." : "Install Now"} icon="pi pi-download" className="admin-save-btn" onClick={handleInstallSoftware} loading={submitting} disabled={!installFilename} />
+					<Button label="Continue" icon="pi pi-arrow-right" className="admin-save-btn" onClick={handleInstallSoftware} disabled={!installFilename || !installReason.trim()} />
 				</div>
 			</Dialog>
+
+			<StepUpDialog step={stepUp} apiBase={API_BASE} getHeaders={getHeaders} onClose={() => setStepUp(null)} onDone={handleStepUpDone} />
 
 			{/* ── Scan Updates Dialog ──────────────────────────────── */}
 			<Dialog

@@ -17,6 +17,8 @@ os.environ["SSO_SESSION_HOURS"] = "1"
 os.environ["SSO_APP_ORIGINS"] = "https://sso.erldc.in"
 
 import jwt  # noqa: E402
+os.environ["SSO_LDAP_URI"] = "ldap://127.0.0.1:1"  # never the real directory
+
 import ldap  # noqa: E402
 import ldapcode as app_module  # noqa: E402
 import sessions  # noqa: E402

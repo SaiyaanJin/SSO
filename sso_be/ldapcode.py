@@ -18,6 +18,8 @@ from flask import Flask, Response, copy_current_request_context, jsonify, reques
 from flask_cors import CORS
 from ldap.filter import escape_filter_chars
 from mail_config import send_mail
+import install_approval
+from install_approval import Refused, clean_text
 from sessions import SessionStore
 
 
@@ -61,6 +63,10 @@ class Settings:
     mail_from: str = os.getenv("SSO_MAIL_FROM", "erldcnotifications@grid-india.in")
     otp_expiry_seconds: int = int(os.getenv("SSO_OTP_EXPIRY_SECONDS", "600"))
     otp_cooldown_seconds: int = int(os.getenv("SSO_OTP_COOLDOWN_SECONDS", "60"))
+    # Who may approve software installs, with the mailbox their codes go to:
+    # "id=email,id=email". Empty: nothing can be approved or installed.
+    install_approvers: str = os.getenv("SSO_INSTALL_APPROVERS", "")
+    allow_unsigned_installers: bool = os.getenv("SSO_ALLOW_UNSIGNED_INSTALLERS", "false").lower() == "true"
 
 
 settings = Settings()
@@ -4559,8 +4565,8 @@ try {{
     return _execute_remote(hostname, wrapper, timeout=timeout)
 
 
-def _copy_installer_to_target(src_path: str, hostname: str, safe_name: str):
-    """Copy an installer to \\\\<host>\\C$\\Temp using the domain admin
+def _copy_installer_to_target(src_path: str, hostname: str, safe_name: str, folder: str):
+    """Copy an installer to \\\\<host>\\C$\\<folder> using the domain admin
     service account.
 
     The backend runs as SYSTEM, whose network identity (the server's
@@ -4588,12 +4594,12 @@ def _copy_installer_to_target(src_path: str, hostname: str, safe_name: str):
         logger.warning("pywin32 not available; copying installer without explicit credentials")
 
     try:
-        dest_dir = os.path.join(share, "Temp")
+        dest_dir = os.path.join(share, folder)
         os.makedirs(dest_dir, exist_ok=True)
         shutil.copy2(src_path, os.path.join(dest_dir, safe_name))
         return True, None
     except Exception as exc:
-        return False, (f"Failed to copy installer to {share}\\Temp: {exc}. "
+        return False, (f"Failed to copy installer to {share}\\{folder}: {exc}. "
                        f"Ensure TCP 445 is reachable and the admin share is enabled.")
     finally:
         if connected:
@@ -4609,97 +4615,6 @@ def _safe_filename(name: str) -> str:
     name = os.path.basename(name)
     name = re.sub(r'[^\w\s\-\.\(\)]', '_', name)
     return name.strip()
-
-
-# ── Software Repository Endpoints ─────────────────────────────────────────
-
-@app.route("/admin/software/repo", methods=["GET"])
-@_require_it_admin
-def admin_software_repo_list():
-    """List all installer files in the software repository."""
-    try:
-        os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
-        files = []
-        for entry in os.scandir(SOFTWARE_REPO_DIR):
-            if entry.is_file():
-                ext = os.path.splitext(entry.name)[1].lower()
-                if ext in _ALLOWED_EXTENSIONS:
-                    stat = entry.stat()
-                    files.append({
-                        "name": entry.name,
-                        "size": stat.st_size,
-                        "sizeMB": round(stat.st_size / (1024 * 1024), 2),
-                        "extension": ext,
-                        "modified": dt.datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                    })
-        files.sort(key=lambda f: f["modified"], reverse=True)
-        return jsonify(files)
-    except Exception as exc:
-        logger.error("Failed to list software repo: %s", exc)
-        return json_error(f"Failed to list repository: {exc}", 500)
-
-
-@app.route("/admin/software/upload", methods=["POST"])
-@_require_it_admin
-def admin_software_upload():
-    """Upload an installer file to the software repository.
-
-    Expects multipart/form-data with a 'file' field.
-    """
-    if "file" not in request.files:
-        return json_error("No file provided", 400)
-
-    f = request.files["file"]
-    if not f.filename:
-        return json_error("Empty filename", 400)
-
-    safe_name = _safe_filename(f.filename)
-    ext = os.path.splitext(safe_name)[1].lower()
-    if ext not in _ALLOWED_EXTENSIONS:
-        return json_error(
-            f"Invalid file type '{ext}'. Allowed: {', '.join(_ALLOWED_EXTENSIONS)}", 400
-        )
-
-    os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
-    dest = os.path.join(SOFTWARE_REPO_DIR, safe_name)
-
-    # Stream-save to avoid loading entire file into memory
-    try:
-        f.save(dest)
-        file_size = os.path.getsize(dest)
-        if file_size > _MAX_UPLOAD_BYTES:
-            os.remove(dest)
-            return json_error(f"File too large ({file_size} bytes). Max: {_MAX_UPLOAD_BYTES} bytes", 400)
-
-        logger.info("Software uploaded: %s (%d bytes) by %s",
-                     safe_name, file_size, request.sso_user.get("User", "?"))
-        return jsonify({
-            "message": f"'{safe_name}' uploaded successfully",
-            "name": safe_name,
-            "size": file_size,
-            "sizeMB": round(file_size / (1024 * 1024), 2),
-        })
-    except Exception as exc:
-        logger.error("Upload failed: %s", exc)
-        return json_error(f"Upload failed: {exc}", 500)
-
-
-@app.route("/admin/software/repo/<filename>", methods=["DELETE"])
-@_require_it_admin
-def admin_software_delete(filename):
-    """Delete an installer from the software repository."""
-    safe_name = _safe_filename(filename)
-    filepath = os.path.join(SOFTWARE_REPO_DIR, safe_name)
-
-    if not os.path.isfile(filepath):
-        return json_error(f"File '{safe_name}' not found in repository", 404)
-
-    try:
-        os.remove(filepath)
-        logger.info("Software deleted: %s by %s", safe_name, request.sso_user.get("User", "?"))
-        return jsonify({"message": f"'{safe_name}' deleted"})
-    except Exception as exc:
-        return json_error(f"Delete failed: {exc}", 500)
 
 
 # ── Remote Software Installation ──────────────────────────────────────────
@@ -4807,24 +4722,30 @@ function Get-SystemProfileApps {
 """
 
 
-def _install_on_pc(hostname: str, src_path: str, safe_name: str, silent_args: str = "",
+def _install_on_pc(hostname: str, src_path: str, safe_name: str, sha256: str, silent_args: str = "",
                    limit: int = _INSTALL_TIMEOUT):
     """Copy an installer to one PC and run it silently, stopping it after
     `limit` seconds. Runs as SYSTEM, or as the signed-in user when the setup
-    only installs per user. Returns (ok, message)."""
+    only installs per user. The PC runs the file only if its SHA-256 is the
+    approved one. Returns (ok, message)."""
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return False, "The approved file has no valid fingerprint"
     short = _short_hostname(hostname)
     reason = _winrm_preflight(hostname)
     if reason:
         return False, reason
     args = " ".join(silent_args.split()) or _default_silent_args(src_path)
     per_user = _is_per_user_installer(src_path)
-    ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name)
+    # Below C:\Windows only administrators can write, so nobody on the PC can
+    # swap the file, or put a DLL next to it, between the check and the start.
+    folder = f"Windows\\SSO_Install\\{uuid.uuid4().hex}"
+    ok, copy_err = _copy_installer_to_target(src_path, hostname, safe_name, folder)
     if not ok:
         return False, copy_err
     logger.info("Copied installer %s to %s, running as %s with: %s", safe_name, short,
                 "the signed-in user" if per_user else "SYSTEM", args)
 
-    remote = f"C:\\Temp\\{safe_name}"
+    remote = f"C:\\{folder}\\{safe_name}"
     ext = os.path.splitext(safe_name)[1].lower()
     runner = {
         ".msi": ("$env:WINDIR\\System32\\msiexec.exe", f'/i "{remote}" {args}'),
@@ -4853,11 +4774,14 @@ $argLine = '{arg_literal}'
 $limit = {int(limit)}
 $code = $null; $note = $null; $user = $null; $hidden = $null
 try {{
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne '{sha256}') {{
+        throw 'the copy on the PC is not the approved file'
+    }}
     Unblock-File -LiteralPath $file -ErrorAction SilentlyContinue
 {_PS_INSTALL_AS_USER if per_user else run_as_system}
 }} catch {{ $note = "$_" }}
 Start-Sleep -Seconds 1
-Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'C:\\{folder}' -Recurse -Force -ErrorAction SilentlyContinue
 [PSCustomObject]@{{ code = $code; note = $note; user = $user; hidden = $hidden }} | ConvertTo-Json -Compress
 exit 0
 """
@@ -4892,103 +4816,522 @@ exit 0
     return False, f"The installer failed with exit code {code}{f' ({text})' if text else ''}. Switches used: {args}"
 
 
-@app.route("/admin/computers/<computer_id>/install-software", methods=["POST"])
+# ── Software repository and two-person approval ───────────────────────────
+# The records, the codes and the file checks are in install_approval.py. There
+# is deliberately no route that installs directly: an install starts only in
+# _do_approve_install, after the second person's password and emailed code.
+
+approval_store = install_approval.ApprovalStore(os.path.join(DATA_DIR, "install_approvals.db"))
+step_up = install_approval.StepUp()
+_install_approvers = install_approval.parse_approvers(settings.install_approvers)
+_checking_files = set()
+_repo_lock = threading.Lock()
+_IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def _ist(timestamp=None):
+    return dt.datetime.fromtimestamp(timestamp or time.time(), _IST).strftime("%d %b %Y, %I:%M:%S %p IST")
+
+
+def _client_address():
+    forwarded = clean_text(request.headers.get("X-Forwarded-For"), 100)
+    return f"{request.remote_addr} (forwarded for {forwarded})" if forwarded else str(request.remote_addr)
+
+
+def _acting_person():
+    """Who is doing this, as Active Directory has them now. Logins can be typed
+    in different ways; the account name from AD tells two people apart."""
+    conn = admin_ldap_connection()
+    try:
+        result = conn.search_s(settings.ldap_base_dn, ldap.SCOPE_SUBTREE, user_filter(request.sso_user["User"]),
+                               ["sAMAccountName", "cn", "mail"])
+    finally:
+        conn.unbind_s()
+    dn, attrs = next((item for item in result if item and item[0]), (None, None))
+    if not dn:
+        raise Refused("Your account was not found in Active Directory", 403)
+    user = first_attr(attrs, "sAMAccountName")
+    return {"id": user, "name": first_attr(attrs, "cn") or user, "dept": department_name_from_dn(dn),
+            "email": _install_approvers.get(user.lower()) or first_attr(attrs, "mail"),
+            "approver": user.lower() in _install_approvers, "address": _client_address()}
+
+
+def _person_text(person):
+    return f"{person['name']} ({person['id']}), {person['dept']}, from {person['address']}"
+
+
+def _software_mail(title, rows, pcs=None, to=None, code=None, intro=""):
+    """HTML mail about a software action. Every value is escaped."""
+    from html import escape
+    cell = 'style="padding:7px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:left;vertical-align:top"'
+
+    def table(lines, header=None):
+        head = "<tr>" + "".join(f"<th {cell}>{escape(h)}</th>" for h in header) + "</tr>" if header else ""
+        body = "".join("<tr>" + "".join(f"<td {cell}>{escape(str(v if v not in (None, '') else '-'))}</td>"
+                                        for v in line) + "</tr>" for line in lines)
+        return f'<table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0">{head}{body}</table>'
+
+    html = ('<div style="font-family:Segoe UI,Arial,sans-serif;max-width:720px;margin:0 auto;color:#172033">'
+            f'<h2 style="font-size:19px;margin:0 0 12px">{escape(title)}</h2>')
+    if intro:
+        html += f'<p style="font-size:14px">{escape(intro)}</p>'
+    if code:
+        html += ('<p style="font-size:30px;font-weight:800;letter-spacing:8px;background:#e0f2f1;color:#0f766e;'
+                 f'padding:14px 24px;border-radius:8px;text-align:center">{escape(code)}</p>')
+    html += table(rows)
+    if pcs:
+        html += '<h3 style="font-size:15px;margin:18px 0 8px">PCs</h3>'
+        header = ["Computer", "IP address", "Signed-in user"] + (["Result"] if "result" in pcs[0] else [])
+        html += table([[p["name"], p["ip"], p.get("user")] + ([p["result"]] if "result" in p else []) for p in pcs],
+                      header)
+    html += '<p style="font-size:12px;color:#64748b">Sent automatically by the ERLDC SSO admin console.</p></div>'
+    send_mail(to=to or [AUDIT_EMAIL], subject=f"[ERLDC SSO] {title}", body=html, html=True)
+
+
+def _mail_in_background(title, rows, pcs=None, to=None, intro=""):
+    rows = [("Date and time", _ist())] + rows
+
+    def run():
+        for wait in (0, 20, 120):
+            time.sleep(wait)
+            try:
+                return _software_mail(title, rows, pcs, to, intro=intro)
+            except Exception as exc:
+                logger.warning("Software mail %r not sent: %s", title, exc)
+        logger.error("Software mail LOST after 3 tries: %s | %s | %s", title, rows, pcs)
+
+    logger.info("Software audit: %s | %s", title, rows)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _uploader_text(f):
+    return f"{f['uploaded_name']} ({f['uploaded_by']})" if f["uploaded_by"] else "Found in the folder on the server"
+
+
+def _file_rows(f):
+    sig, virus = f["checks"].get("signature", {}), f["checks"].get("virus", {})
+    return [("File", f["name"]), ("Software", " ".join(filter(None, [sig.get("product"), sig.get("version")]))),
+            ("Publisher signature", sig.get("text", "Not checked")), ("Certificate issued by", sig.get("issuer")),
+            ("Virus scan", virus.get("text", "Not checked")),
+            ("Size", f"{f['size'] / (1024 * 1024):.2f} MB"), ("SHA-256", f["sha256"])]
+
+
+def _request_rows(r):
+    f = approval_store.file(r["file_name"])
+    rows = _file_rows(f) if f and f["sha256"] == r["sha256"] else [("File", r["file_name"]), ("SHA-256", r["sha256"])]
+    return rows + [("Silent switches", r["silent_args"] or "Chosen automatically from the installer type"),
+                   ("Reason", r["reason"]), ("Request number", r["id"])]
+
+
+def _repo_path(name):
+    return os.path.join(SOFTWARE_REPO_DIR, name)
+
+
+def _start_file_check(name):
+    """Check a file in the background; a scan can outlast a web request."""
+    with _repo_lock:
+        if name.lower() in _checking_files:
+            return
+        _checking_files.add(name.lower())
+
+    def run():
+        try:
+            sha256, ok, checks = install_approval.check_file(_repo_path(name), settings.allow_unsigned_installers)
+            approval_store.file_checked(name, sha256, ok, checks)
+            if checks["virus"].get("infected") and os.path.exists(_repo_path(name)):
+                os.remove(_repo_path(name))
+            f = approval_store.file(name)
+            if f:
+                _mail_in_background(
+                    f"Installer {'waiting for approval' if ok else 'REFUSED'}: {name}",
+                    [("Uploaded by", _uploader_text(f))] + _file_rows(f),
+                    to=[AUDIT_EMAIL] + (list(_install_approvers.values()) if ok else []),
+                    intro=("This file stays locked until an approver other than the uploader approves it in the "
+                           "admin console." if ok else "This file did not pass the checks and cannot be approved."))
+        except Exception:
+            logger.exception("Check of installer %s failed", name)
+        finally:
+            with _repo_lock:
+                _checking_files.discard(name.lower())
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _repo_files():
+    """Installers on disk with their approval state. A file that appeared or
+    changed without an upload starts locked, like a new one."""
+    os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
+    known, out = approval_store.files(), []
+    for entry in os.scandir(SOFTWARE_REPO_DIR):
+        ext = os.path.splitext(entry.name)[1].lower()
+        if not entry.is_file() or ext not in _ALLOWED_EXTENSIONS or entry.name != _safe_filename(entry.name):
+            continue
+        stat, f = entry.stat(), known.pop(entry.name.lower(), None)
+        if not f or f["size"] != stat.st_size or abs(f["mtime"] - stat.st_mtime) > 1:
+            approval_store.add_file(entry.name, stat.st_size, stat.st_mtime)
+            f = approval_store.file(entry.name)
+        if f["status"] == "checking":
+            _start_file_check(entry.name)
+        out.append(f)
+    # A file the antivirus removed stays in the list so the reason can be read
+    out += [f for f in known.values() if f["status"] == "refused"]
+    return sorted(out, key=lambda f: f["uploaded_at"], reverse=True)
+
+
+def _refusals(view):
+    """Turn Refused and an unreachable Active Directory into clear answers."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        try:
+            return view(*args, **kwargs)
+        except Refused as exc:
+            return json_error(str(exc), exc.status)
+        except ldap.LDAPError:
+            logger.exception("Active Directory did not answer")
+            return json_error("Active Directory did not answer. Try again.", 503)
+    return wrapper
+
+
+@app.route("/admin/software/repo", methods=["GET"])
 @_require_it_admin
-@_background_job
-def admin_computer_install_software(computer_id):
-    """Install software on a single remote computer.
-
-    Body (JSON):
-        filename    : str — installer filename from the repo
-        silent_args : str — custom silent install arguments (optional)
-    """
-    body = request.get_json(silent=True) or {}
-    filename = body.get("filename", "").strip()
-    silent_args = body.get("silent_args", "").strip()
-
-    if not filename:
-        return json_error("filename is required", 400)
-
-    safe_name = _safe_filename(filename)
-    src_path = os.path.join(SOFTWARE_REPO_DIR, safe_name)
-    if not os.path.isfile(src_path):
-        return json_error(f"Installer '{safe_name}' not found in repository", 404)
-
-    # Resolve target hostname
-    hostname = _resolve_dns_for_computer(computer_id)
-    if not hostname:
-        return json_error(f"Could not resolve DNS hostname for '{computer_id}'", 400)
-
-    blocked = _critical_pc_reason(hostname)
-    if blocked:
-        logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
-        return json_error(blocked, 403)
-
-    ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
-    admin_user = request.sso_user.get("User", "?")
-    if not ok:
-        logger.error("Software install FAILED: %s on %s (%s) by %s: %s",
-                     safe_name, computer_id, hostname, admin_user, message)
-        return json_error(message, 500)
-    logger.info("Software install SUCCESS: %s on %s (%s) by %s",
-                safe_name, computer_id, hostname, admin_user)
-    return jsonify({"message": message, "hostname": hostname})
+def admin_software_repo_list():
+    """Installer files and whether they may be used."""
+    return jsonify([{**f, "sizeMB": round(f["size"] / (1024 * 1024), 2),
+                     "extension": os.path.splitext(f["name"])[1].lower()} for f in _repo_files()])
 
 
-@app.route("/admin/computers/bulk-install", methods=["POST"])
+@app.route("/admin/software/upload", methods=["POST"])
 @_require_it_admin
-@_background_job
-def admin_computers_bulk_install():
-    """Install software on multiple computers.
+@_refusals
+def admin_software_upload():
+    """Upload an installer (multipart field 'file'). It is checked and stays
+    locked until an approver releases it."""
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return json_error("No file provided", 400)
+    name = _safe_filename(f.filename)
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in _ALLOWED_EXTENSIONS:
+        return json_error(f"Invalid file type '{ext}'. Allowed: {', '.join(sorted(_ALLOWED_EXTENSIONS))}", 400)
+    person = _acting_person()
 
-    Body (JSON):
-        computer_ids : list[str]
-        filename     : str
-        silent_args  : str (optional)
-    """
-    body = request.get_json(silent=True) or {}
-    computer_ids = body.get("computer_ids", [])
-    filename = body.get("filename", "").strip()
-    silent_args = body.get("silent_args", "").strip()
+    os.makedirs(SOFTWARE_REPO_DIR, exist_ok=True)
+    part = _repo_path(f".{uuid.uuid4().hex}.part")
+    try:
+        f.save(part)
+        size = os.path.getsize(part)
+        if size > _MAX_UPLOAD_BYTES:
+            return json_error(f"File too large. The limit is {_MAX_UPLOAD_BYTES // (1024 * 1024)} MB", 400)
+        with _repo_lock:
+            # Never replace a file: the name may belong to an approved one
+            if os.path.exists(_repo_path(name)) or name.lower() in _checking_files:
+                return json_error(f"'{name}' is already in the repository. Delete it first, or rename the new file.",
+                                  409)
+            approval_store.add_file(name, size, os.path.getmtime(part), person["id"], person["name"])
+            os.rename(part, _repo_path(name))
+    except OSError as exc:
+        logger.error("Upload of %s failed: %s", name, exc)
+        _mail_in_background(f"Installer upload failed: {name}",
+                            [("Uploaded by", _person_text(person)), ("Error", exc)])
+        return json_error("The file could not be saved. The server's antivirus may have blocked it.", 422)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    _mail_in_background(f"Installer uploaded: {name}",
+                        [("Uploaded by", _person_text(person)), ("File", name),
+                         ("Size", f"{size / (1024 * 1024):.2f} MB"), ("State", "Locked, being checked")])
+    _start_file_check(name)
+    return jsonify({"message": f"'{name}' was uploaded and is being checked. It stays locked until it is approved."})
 
-    if not computer_ids or not isinstance(computer_ids, list):
-        return json_error("computer_ids must be a non-empty list", 400)
-    if not filename:
-        return json_error("filename is required", 400)
 
-    safe_name = _safe_filename(filename)
-    src_path = os.path.join(SOFTWARE_REPO_DIR, safe_name)
-    if not os.path.isfile(src_path):
-        return json_error(f"Installer '{safe_name}' not found in repository", 404)
+@app.route("/admin/software/repo/<filename>", methods=["DELETE"])
+@_require_it_admin
+@_refusals
+def admin_software_delete(filename):
+    """Delete an installer from the software repository."""
+    name = _safe_filename(filename)
+    f, on_disk = approval_store.file(name), os.path.isfile(_repo_path(name))
+    if os.path.splitext(name)[1].lower() not in _ALLOWED_EXTENSIONS or not (f or on_disk):
+        return json_error(f"File '{name}' not found in repository", 404)
+    if approval_store.open_requests_for(name):
+        return json_error("An open install request uses this file. Cancel or reject the request first.", 409)
+    person = _acting_person()
+    try:
+        if on_disk:
+            os.remove(_repo_path(name))
+    except OSError as exc:
+        return json_error(f"Delete failed: {exc}", 500)
+    approval_store.remove_file(name)
+    _mail_in_background(f"Installer deleted: {name}",
+                        [("Deleted by", _person_text(person))] + (_file_rows(f) if f else [("File", name)]))
+    return jsonify({"message": f"'{name}' deleted"})
 
-    admin_user = request.sso_user.get("User", "?")
 
-    success_ids = []
-    failed_list = []
+# ── Steps that need a password and an emailed code ────────────────────────
+# Each _prepare_* checks the request and returns (action, title, rows, pcs);
+# the matching _do_* runs after the code was confirmed and checks again.
 
-    for cid in computer_ids:
+def _prepare_install(body, person):
+    name = _safe_filename(str(body.get("filename") or ""))
+    args = " ".join(clean_text(body.get("silent_args"), 500).split())
+    reason = clean_text(body.get("reason"), 300)
+    ids = body.get("computer_ids")
+    if not reason:
+        raise Refused("Enter the reason for this installation")
+    if not isinstance(ids, list) or not ids or len(ids) > 200 or not all(isinstance(i, str) for i in ids):
+        raise Refused("Choose the PCs first")
+    f = next((f for f in _repo_files() if f["name"].lower() == name.lower()), None)
+    if not f or f["status"] != "approved":
+        raise Refused("This installer has not been approved yet", 403)
+
+    saved = {c.get("Emp_id"): c for c in (_load_saved_status() or {}).get("computers", [])}
+    pcs, seen = [], set()
+    for cid in ids:
         hostname = _resolve_dns_for_computer(cid)
         if not hostname:
-            failed_list.append({"id": cid, "error": "Could not resolve DNS hostname"})
-            continue
-
+            raise Refused(f"No DNS name is known for '{clean_text(cid, 60)}'")
         blocked = _critical_pc_reason(hostname)
         if blocked:
-            failed_list.append({"id": cid, "error": blocked})
-            logger.warning("%s by %s", blocked, request.sso_user.get("User", "?"))
+            logger.warning("%s by %s", blocked, person["id"])
+            raise Refused(blocked, 403)
+        if hostname.lower() in seen:
             continue
+        seen.add(hostname.lower())
+        pcs.append({"id": cid, "name": cid.rstrip("$"), "hostname": hostname, "ip": _resolve_ip(hostname),
+                    "user": (saved.get(cid) or {}).get("User")})
+    rows = _file_rows(f) + [("Silent switches", args or "Chosen automatically from the installer type"),
+                            ("Reason", reason)]
+    return ({"do": "install", "name": f["name"], "sha256": f["sha256"], "args": args, "reason": reason, "pcs": pcs},
+            f"Ask to install {f['name']} on {len(pcs)} PC{'s' if len(pcs) != 1 else ''}", rows, pcs)
 
-        ok, message = _install_on_pc(hostname, src_path, safe_name, silent_args)
-        if ok:
-            success_ids.append(cid)
-            logger.info("Bulk install OK: %s -> %s", safe_name, cid)
-        else:
-            failed_list.append({"id": cid, "error": message})
-            logger.warning("Bulk install FAIL: %s -> %s: %s", safe_name, cid, message)
 
-    logger.info("Bulk install complete: %s — success=%d failed=%d by=%s",
-                safe_name, len(success_ids), len(failed_list), admin_user)
-    return jsonify({"success": success_ids, "failed": failed_list})
+def _do_install(action, person):
+    f = approval_store.file(action["name"])
+    if not f or f["status"] != "approved" or f["sha256"] != action["sha256"]:
+        raise Refused("This installer is no longer approved", 409)
+    r = approval_store.add_request(action["name"], action["sha256"], action["args"], action["reason"],
+                                   action["pcs"], person["id"], person["name"])
+    others = [mail for user, mail in _install_approvers.items() if user != person["id"].lower()]
+    _mail_in_background(f"Install request waiting for approval: {r['file_name']}",
+                        [("Requested by", _person_text(person))] + _request_rows(r), r["pcs"],
+                        to=[AUDIT_EMAIL] + others,
+                        intro="Nothing is installed until an approver approves this request in the admin console. "
+                              "It expires after 24 hours.")
+    return "The request was sent. The installation starts when an approver approves it."
+
+
+def _need_approver(person, owner):
+    if not person["approver"]:
+        raise Refused("Only an approver can do this", 403)
+    if owner and owner.lower() == person["id"].lower():
+        raise Refused("You cannot approve your own upload or request. The other approver has to do it.", 403)
+
+
+def _prepare_approve_file(body, person):
+    f = approval_store.file(_safe_filename(str(body.get("filename") or "")))
+    if not f or f["status"] != "pending" or f["sha256"] != body.get("sha256"):
+        raise Refused("This file is not waiting for approval. Refresh the list.", 409)
+    _need_approver(person, f["uploaded_by"])
+    return ({"do": "approve-file", "name": f["name"], "sha256": f["sha256"]},
+            f"Approve the installer {f['name']}", [("Uploaded by", _uploader_text(f))] + _file_rows(f), None)
+
+
+def _do_approve_file(action, person):
+    approval_store.decide_file(action["name"], action["sha256"], True, person["id"], person["name"])
+    f = approval_store.file(action["name"])
+    _mail_in_background(f"Installer approved: {f['name']}",
+                        [("Approved by", _person_text(person)), ("Uploaded by", _uploader_text(f))] + _file_rows(f))
+    return f"'{f['name']}' can now be used for installations."
+
+
+def _requester_text(r):
+    return f"{r['requested_name']} ({r['requested_by']}) at {_ist(r['requested_at'])}"
+
+
+def _prepare_approve_install(body, person):
+    r = approval_store.request(str(body.get("request_id") or ""))
+    if not r or r["status"] != "pending" or time.time() - r["requested_at"] > install_approval.REQUEST_SECONDS:
+        raise Refused("This request is not waiting for approval. Refresh the list.", 409)
+    _need_approver(person, r["requested_by"])
+    count = len(r["pcs"])
+    return ({"do": "approve-install", "id": r["id"]},
+            f"Approve installing {r['file_name']} on {count} PC{'s' if count != 1 else ''}",
+            [("Requested by", _requester_text(r))] + _request_rows(r), r["pcs"])
+
+
+def _do_approve_install(action, person):
+    r = approval_store.request(action["id"])
+    f = approval_store.file(r["file_name"])
+    if not f or f["status"] != "approved" or f["sha256"] != r["sha256"]:
+        raise Refused("The installer was removed or changed since this request was made", 409)
+    r = approval_store.decide_request(r["id"], "running", person["id"], person["name"])
+    _mail_in_background(f"Installation approved and started: {r['file_name']}",
+                        [("Approved by", _person_text(person)), ("Requested by", _requester_text(r))]
+                        + _request_rows(r), r["pcs"])
+    threading.Thread(target=_run_approved_install, args=(r,), daemon=True).start()
+    return "Approved. The installation has started."
+
+
+def _run_approved_install(r):
+    results = []
+    for pc in r["pcs"]:
+        ok, message = False, ""
+        try:
+            # Its address may have changed since the request
+            message = _critical_pc_reason(pc["hostname"])
+            if not message:
+                ok, message = _install_on_pc(pc["hostname"], _repo_path(r["file_name"]), r["file_name"],
+                                             r["sha256"], r["silent_args"])
+        except Exception as exc:
+            logger.exception("Install of %s on %s failed", r["file_name"], pc["name"])
+            message = f"Unexpected error: {exc}"
+        logger.log(logging.INFO if ok else logging.ERROR, "Software install %s: %s on %s (%s), request %s: %s",
+                   "SUCCESS" if ok else "FAILED", r["file_name"], pc["name"], pc["ip"], r["id"], message)
+        results.append({"id": pc["id"], "ok": ok, "message": message})
+        approval_store.set_results(r["id"], results)
+    approval_store.set_results(r["id"], results, finished=True)
+    good = sum(x["ok"] for x in results)
+    _mail_in_background(f"Installation finished: {r['file_name']}, {good} of {len(results)} succeeded",
+                        [("Requested by", _requester_text(r)),
+                         ("Approved by", f"{r['decided_name']} ({r['decided_by']}) at {_ist(r['decided_at'])}")]
+                        + _request_rows(r),
+                        [{**pc, "result": ("Installed. " if x["ok"] else "FAILED. ") + x["message"]}
+                         for pc, x in zip(r["pcs"], results)])
+
+
+_STEPS = {"install": (_prepare_install, _do_install),
+          "approve-file": (_prepare_approve_file, _do_approve_file),
+          "approve-install": (_prepare_approve_install, _do_approve_install)}
+
+
+def _note_failure(person, what):
+    if step_up.failed(person["id"].lower()):
+        _mail_in_background("Software approval locked after wrong attempts",
+                            [("Account", _person_text(person)), ("Last attempt", what),
+                             ("Locked for", f"{install_approval.LOCK_SECONDS // 60} minutes")])
+
+
+def _password_is_right(user, password):
+    """False for a wrong password. AD accepts an empty one as an anonymous
+    sign-in, so that is refused before asking."""
+    if not password:
+        return False
+    try:
+        bind_as_user(user, password).unbind_s()
+        return True
+    except ldap.INVALID_CREDENTIALS:
+        return False
+
+
+@app.route("/admin/software/stepup", methods=["POST"])
+@_require_it_admin
+@_refusals
+def admin_software_stepup():
+    """First half of a protected step: check it, check the password, email a
+    code. Body (JSON): action, password, and
+        install         : filename, computer_ids, silent_args, reason
+        approve-file    : filename, sha256
+        approve-install : request_id
+    """
+    body = request.get_json(silent=True) or {}
+    step = _STEPS.get(str(body.get("action")))
+    if not step:
+        return json_error("Unknown action", 400)
+    person = _acting_person()
+    if person["dept"] != "Information Technology (IT)":
+        return json_error("IT Department access only", 403)
+    user = person["id"].lower()
+    step_up.check_locked(user)
+    action, title, rows, pcs = step[0](body, person)
+    if not person["email"]:
+        return json_error("Your account has no email address in Active Directory, so no code can be sent", 400)
+    if not _password_is_right(person["id"], str(body.get("password") or "")):
+        _note_failure(person, "wrong password")
+        return json_error("Wrong password", 400)
+
+    challenge, code = step_up.start(user, request.sso_user["sid"], action)
+    try:
+        _software_mail(f"Your code: {title}",
+                       [("Date and time", _ist()), ("Asked for by", _person_text(person))] + rows,
+                       pcs, to=[person["email"]], code=code,
+                       intro=f"Enter this code in the admin console only if you are doing exactly this now. It works "
+                             f"once, for {install_approval.CODE_SECONDS // 60} minutes. If this was not you, tell IT "
+                             f"at once: somebody knows your password.")
+    except Exception as exc:
+        step_up.cancel(challenge)
+        logger.exception("Could not send a step-up code: %s", exc)
+        return json_error("The code could not be emailed. Try again later.", 503)
+    return jsonify({"challenge_id": challenge, "masked_email": _mask_email(person["email"]),
+                    "expires_in": install_approval.CODE_SECONDS})
+
+
+@app.route("/admin/software/stepup/confirm", methods=["POST"])
+@_require_it_admin
+@_refusals
+def admin_software_stepup_confirm():
+    """Second half: the emailed code. Body (JSON): challenge_id, code."""
+    body = request.get_json(silent=True) or {}
+    person = _acting_person()
+    if person["dept"] != "Information Technology (IT)":
+        return json_error("IT Department access only", 403)
+    user = person["id"].lower()
+    step_up.check_locked(user)
+    try:
+        action = step_up.confirm(str(body.get("challenge_id") or ""), user, request.sso_user["sid"],
+                                 str(body.get("code") or "").strip())
+    except Refused as exc:
+        if exc.status != 401:
+            raise
+        _note_failure(person, "wrong code")
+        return json_error(str(exc), 400)  # the page takes 401 for signed out
+    return jsonify({"message": _STEPS[action["do"]][1](action, person)})
+
+
+@app.route("/admin/software/requests", methods=["GET"])
+@_require_it_admin
+@_refusals
+def admin_software_requests():
+    """Install requests, newest first, and whether the caller may approve."""
+    person = _acting_person()
+    return jsonify({"me": {"id": person["id"], "approver": person["approver"]},
+                    "requests": approval_store.requests()})
+
+
+@app.route("/admin/software/requests/<request_id>/<decision>", methods=["POST"])
+@_require_it_admin
+@_refusals
+def admin_software_request_stop(request_id, decision):
+    """Cancel one's own request, or reject another's (approvers). Neither can
+    start anything, so no code is asked."""
+    if decision not in ("cancel", "reject"):
+        return json_error("Unknown action", 404)
+    person, r = _acting_person(), approval_store.request(request_id)
+    if not r:
+        return json_error("Request not found", 404)
+    if decision == "reject":
+        _need_approver(person, r["requested_by"])
+    note = clean_text((request.get_json(silent=True) or {}).get("note"), 300)
+    status = "cancelled" if decision == "cancel" else "rejected"
+    r = approval_store.decide_request(request_id, status, person["id"], person["name"], note)
+    _mail_in_background(f"Install request {status}: {r['file_name']}",
+                        [(f"{status.capitalize()} by", _person_text(person)), ("Requested by", _requester_text(r)),
+                         ("Note", note)] + _request_rows(r), r["pcs"])
+    return jsonify({"message": f"The request was {status}."})
+
+
+@app.route("/admin/software/repo/<filename>/reject", methods=["POST"])
+@_require_it_admin
+@_refusals
+def admin_software_file_reject(filename):
+    """An approver turns down an uploaded installer; it stays locked."""
+    person, f = _acting_person(), approval_store.file(_safe_filename(filename))
+    if not f:
+        return json_error("File not found", 404)
+    _need_approver(person, f["uploaded_by"])
+    approval_store.decide_file(f["name"], f["sha256"], False, person["id"], person["name"])
+    _mail_in_background(f"Installer rejected: {f['name']}",
+                        [("Rejected by", _person_text(person)), ("Uploaded by", _uploader_text(f))] + _file_rows(f))
+    return jsonify({"message": f"'{f['name']}' was rejected and stays locked."})
 
 
 # ── Query Installed Software on Remote PC ─────────────────────────────────
@@ -5805,6 +6148,7 @@ register_leave_routes(
 
 
 if __name__ == "__main__":
+    approval_store.recover()
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=settings.debug)
 
 
