@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { BreakSuggestions, breakKey } from "./HolidayHighlights";
 import { LongBreakKey, LongBreakOutlines } from "./LongBreaks";
 import { breaksOn, breakTooltip, holidayTooltip, isNonWorkingDay } from "./useHolidays";
 import { addDaysISO, addMonthsISO, buildMonthGrid, formatDateHuman, todayISO } from "./utils";
@@ -6,17 +7,18 @@ import { addDaysISO, addMonthsISO, buildMonthGrid, formatDateHuman, todayISO } f
 const WEEKDAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const monthName = (date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { month: "long" });
 
-export default function YearOverview({ year, holidays, breaks, byDate, onOpenMonth, onPlan }) {
+export default function YearOverview({ year, holidays, breaks, byDate, onOpenMonth, onPlan, holidaysOnly = false }) {
+	const [focus, setFocus] = useState(null);
 	const from = `${year}-01-01`;
 	const to = `${year}-12-31`;
 	const months = Array.from({ length: 12 }, (_, i) => addMonthsISO(from, i));
 	const yearHolidays = Object.keys(holidays).filter((d) => d >= from && d <= to).sort();
 
 	return (
-		<div className="lv-year">
+		<div className={`lv-year ${focus ? "lv-hol-grid--focusing" : ""}`}>
 			<div className="lv-year__grid">
 				{months.map((start) => (
-					<MiniMonth key={start} start={start} holidays={holidays} breaks={breaks} byDate={byDate} onOpen={() => onOpenMonth(start)} />
+					<MiniMonth key={start} start={start} holidays={holidays} breaks={breaks} byDate={byDate} focus={focus} onOpen={() => onOpenMonth(start)} />
 				))}
 			</div>
 			<div className="lv-year__lists">
@@ -34,15 +36,22 @@ export default function YearOverview({ year, holidays, breaks, byDate, onOpenMon
 					)}
 				</section>
 				<section>
-					<h3>Long breaks in {year}</h3>
-					<LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />
+					{holidaysOnly ? (
+						<BreakSuggestions breaks={breaks} from={from} to={to} holidays={holidays} heading={`Long breaks in ${year}`}
+							focus={focus} onFocus={setFocus} onOpenDate={onOpenMonth} />
+					) : (
+						<>
+							<h3>Long breaks in {year}</h3>
+							<LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />
+						</>
+					)}
 				</section>
 			</div>
 		</div>
 	);
 }
 
-function MiniMonth({ start, holidays, breaks, byDate, onOpen }) {
+function MiniMonth({ start, holidays, breaks, byDate, focus, onOpen }) {
 	const month = start.slice(0, 7);
 	const days = buildMonthGrid(start);
 	const last = addDaysISO(addMonthsISO(start, 1), -1);
@@ -60,6 +69,7 @@ function MiniMonth({ start, holidays, breaks, byDate, onOpen }) {
 					if (holidays[d]) classes.push("lv-daypicker__day--holiday");
 					if (d === todayISO()) classes.push("lv-mini__day--today");
 					if (dayBreaks.length) classes.push("lv-long-break");
+					if (focus && dayBreaks.some((b) => breakKey(b) === focus)) classes.push("lv-hol-cell--focus");
 					const title = [
 						holidays[d] && holidayTooltip(holidays[d]),
 						...dayBreaks.map(breakTooltip),

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, CalendarPlus, CalendarX2, X } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CalendarX2, PartyPopper, Sparkles, X } from "lucide-react";
+import { BREAK_META, BreakSuggestions, breakKey, HolidayHero } from "./HolidayHighlights";
 import { leaveApi } from "./api";
 import CalendarLegend from "./CalendarLegend";
 import CalendarFilters, { VIEW_SHORTCUTS } from "./CalendarFilters";
@@ -61,6 +62,7 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 	const [loadFailed, setLoadFailed] = useState(false);
 	const [holidayError, setHolidayError] = useState("");
 	const holidays = useHolidays(setHolidayError);
+	const [focusBreak, setFocusBreak] = useState(null); // breakKey of the suggestion pointed at
 
 	const { from, to } = rangeFor(view, anchor);
 	const canSeeTeam = me.role === "REPORTING_OFFICER";
@@ -168,21 +170,40 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 		});
 	};
 
-	const renderCell = (date, outside) => {
+	const renderCell = (date, outside, index) => {
 		const dayEvents = byDate[date] || [];
 		const isToday = date === todayISO();
 		const holiday = holidays[date];
 		const dayBreaks = breaksOn(date, breaks);
+		const focused = focusBreak && dayBreaks.some((b) => breakKey(b) === focusBreak);
+		// The longest break starting here gets a badge in the corner
+		const firstShown = view === "month" ? `${anchorMonth}-01` : from;
+		const starting = holidaysOnly && dayBreaks.find((b) => b.from === date || (date === firstShown && b.from < date));
+		const StartIcon = starting && BREAK_META[starting.kind].icon;
 		return (
 			<div key={date} onClick={holidaysOnly ? undefined : () => pickDay(date)}
-				className={`lv-calendar-cell ${selected && date >= selected.from && date <= selected.to ? "lv-calendar-cell--selected" : ""} ${outside ? "lv-calendar-cell--outside" : ""} ${isNonWorkingDay(date, holidays) ? "lv-calendar-cell--off" : ""} ${holiday ? "lv-calendar-cell--holiday" : ""} ${isToday ? "lv-calendar-cell--today" : ""} ${dayBreaks.length ? "lv-long-break" : ""}`}
+				style={holidaysOnly ? { "--i": index } : undefined}
+				className={`${focused ? "lv-hol-cell--focus" : ""} lv-calendar-cell ${selected && date >= selected.from && date <= selected.to ? "lv-calendar-cell--selected" : ""} ${outside ? "lv-calendar-cell--outside" : ""} ${isNonWorkingDay(date, holidays) ? "lv-calendar-cell--off" : ""} ${holiday ? "lv-calendar-cell--holiday" : ""} ${isToday ? "lv-calendar-cell--today" : ""} ${dayBreaks.length ? "lv-long-break" : ""}`}
 				title={dayBreaks.map(breakTooltip).join("\n") || undefined}>
 				<LongBreakOutlines date={date} breaks={breaks} from={from} to={to} />
 				{holidaysOnly
 					? <span className="lv-calendar-cell__date">{Number(date.slice(8, 10))}</span>
 					: <button type="button" className="lv-calendar-cell__date" aria-label={`Select ${formatDateHuman(date)}`}>{Number(date.slice(8, 10))}</button>}
-				{holiday && <div className="lv-calendar-holiday" title={holidayTooltip(holiday)}>{holiday.label}</div>}
-				{FESTIVALS[date] && <div className="lv-calendar-festival">{FESTIVALS[date]}</div>}
+				{starting && !outside && (
+					<span className={`lv-hol-tag lv-break--${starting.kind}`} title={breakTooltip(starting)}>
+						<StartIcon size={11} strokeWidth={2.4} aria-hidden="true" />{starting.days}d
+					</span>
+				)}
+				{holiday && (
+					<div className="lv-calendar-holiday" title={holidayTooltip(holiday)}>
+						{holidaysOnly && <PartyPopper size={12} aria-hidden="true" />}{holiday.label}
+					</div>
+				)}
+				{FESTIVALS[date] && (
+					<div className="lv-calendar-festival">
+						{holidaysOnly && <Sparkles size={11} aria-hidden="true" />}{FESTIVALS[date]}
+					</div>
+				)}
 				<div className="lv-calendar-bands">
 					{dayEvents.map((e, idx) => {
 						const prio = priorityMap[e.application_id];
@@ -208,7 +229,8 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 	};
 
 	return (
-		<div className="lv-panel">
+		<div className={`lv-panel ${holidaysOnly ? "lv-hol" : ""}`}>
+			{holidaysOnly && <HolidayHero holidays={holidays} year={anchor.slice(0, 4)} onOpenDate={(d) => show("month", d)} />}
 			<CalendarFilters
 				holidaysOnly={holidaysOnly}
 				view={view} onViewChange={(v) => show(v, anchor)} onExport={exportCalendar}
@@ -267,12 +289,12 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 							holidays={Object.keys(holidays).filter((d) => d >= from && d <= to).map((d) => ({ date: d, ...holidays[d] }))} />
 					) : view === "year" ? (
 						<YearOverview year={anchor.slice(0, 4)} holidays={holidays} breaks={breaks} byDate={byDate}
-							onOpenMonth={(date) => show("month", date)} onPlan={onPlan} />
+							onOpenMonth={(date) => show("month", date)} onPlan={onPlan} holidaysOnly={holidaysOnly} />
 					) : (
 						<>
-							<div className={`lv-calendar-grid ${view === "day" ? "lv-calendar-grid--day" : ""} ${holidaysOnly ? "lv-calendar-grid--readonly" : ""}`}>
-								{view !== "day" && WEEKDAY_LABELS.map((w) => <div key={w} className="lv-calendar-weekday">{w}</div>)}
-								{days.map((d) => renderCell(d, view === "month" && d.slice(0, 7) !== anchorMonth))}
+							<div className={`lv-calendar-grid ${view === "day" ? "lv-calendar-grid--day" : ""} ${holidaysOnly ? "lv-calendar-grid--readonly" : ""} ${focusBreak ? "lv-hol-grid--focusing" : ""}`}>
+								{view !== "day" && WEEKDAY_LABELS.map((w, i) => <div key={w} className={`lv-calendar-weekday ${i === 0 || i === 6 ? "lv-calendar-weekday--off" : ""}`}>{w}</div>)}
+								{days.map((d, i) => renderCell(d, view === "month" && d.slice(0, 7) !== anchorMonth, i))}
 							</div>
 							<ul className="lv-break-key">
 								<li><span className="lv-key-swatch lv-daypicker__day--off" aria-hidden="true" /> Weekend or holiday</li>
@@ -283,7 +305,10 @@ export default function LeaveCalendar({ holidaysOnly = false, me = {}, employees
 									</>
 								)}
 							</ul>
-							<LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />
+							{holidaysOnly
+								? <BreakSuggestions breaks={breaks} from={from} to={to} holidays={holidays}
+									focus={focusBreak} onFocus={setFocusBreak} onOpenDate={(d) => show("month", d)} />
+								: <LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />}
 						</>
 					)}
 				</div>
