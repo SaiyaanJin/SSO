@@ -177,7 +177,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 	};
 
 	return (
-		<div className="lv-panel lv-form-panel" style={{ maxWidth: 920, margin: "0 auto" }}>
+		<div className="lv-panel lv-form-panel lv-apply">
 			<div className="lv-panel__head">
 				<h2>
 					{editingApplication ? <Pencil size={20} /> : <Calendar size={20} />}
@@ -192,7 +192,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 
 			{/* Edit Mode Warning Banner */}
 			{editingApplication && (
-				<div className="lv-alert lv-alert--warning" style={{ marginBottom: 20 }}>
+				<div className="lv-alert lv-alert--warning" style={{ marginBottom: 14 }}>
 					<Pencil size={18} />
 					<span>
 						<strong>Editing Mode:</strong> {editingApplication.status === "RETURNED"
@@ -203,7 +203,7 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 			)}
 
 			{/* Employee Metadata Banner */}
-			<div className="lv-readonly-row" style={{ marginBottom: 22 }}>
+			<div className="lv-readonly-row lv-apply__who">
 				<div>
 					<span className="lv-ro-label">Applicant Name</span>
 					<span className="lv-ro-value" style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -218,16 +218,16 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 			</div>
 
 			{conflictMsg && (
-				<div className="lv-alert lv-alert--warning lv-alert--conflict" role="alert" style={{ marginBottom: 20 }}>
+				<div className="lv-alert lv-alert--warning lv-alert--conflict" role="alert" style={{ marginBottom: 14 }}>
 					<AlertTriangle size={18} /> {conflictMsg}
 				</div>
 			)}
 
-			<div className="lv-form-grid">
-				{/* Step 1: Category & Station Location */}
-				<div className="lv-form-section-title">
-					<Sparkles size={16} /> Step 1: Category & Station Permission
-				</div>
+			<div className="lv-apply__cols">
+				<section className="lv-apply__col" aria-labelledby="lv-step-1">
+				<h3 className="lv-form-section-title" id="lv-step-1">
+					<span className="lv-apply__step">1</span><Sparkles size={16} /> Leave details
+				</h3>
 
 				<div className="lv-field">
 					<label htmlFor="lv-type">Leave Category / Type</label>
@@ -271,60 +271,12 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 					</span>
 				</div>
 
-				<div className="lv-field lv-field--full">
+				<div className="lv-field">
 					<label htmlFor="lv-daytype">Leave Duration Type</label>
-					<select id="lv-daytype" className="lv-select" value={dayType} onChange={(e) => setDayType(e.target.value)} style={{ maxWidth: 300 }}>
+					<select id="lv-daytype" className="lv-select" value={dayType} onChange={(e) => setDayType(e.target.value)}>
 						{DAY_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
 					</select>
 					{errors.day_type && <span className="lv-field-error">{errors.day_type}</span>}
-				</div>
-
-				{/* Step 2: Date Range */}
-				<div className="lv-form-section-title">
-					<Calendar size={16} /> Step 2: Select Leave Dates
-				</div>
-
-				<div className="lv-field lv-field--full">
-					<div className="lv-date-step">
-						<DateRangeCalendar
-							fromDate={fromDate}
-							toDate={toDate}
-							onChange={({ from, to }) => { setFromDate(from); setToDate(to); }}
-						/>
-						{fromDate && toDate && (
-							<div className="lv-date-step__impact">
-								{totalDays !== null && <strong>{totalDays} day(s) of leave</strong>}
-								<LeaveImpact from={fromDate} to={toDate} me={me} holidays={holidays} ignoreApplicationId={editingApplication?.id} />
-							</div>
-						)}
-					</div>
-					{(errors.from_date || errors.to_date || dateProblem) && (
-						<span className="lv-field-error" role="alert">{errors.from_date || dateProblem || errors.to_date}</span>
-					)}
-				</div>
-
-				{/* Step 3: Reason & Contact Info */}
-				<div className="lv-form-section-title">
-					<FileText size={16} /> Step 3: Reason & Contact Information
-				</div>
-
-				<div className="lv-field lv-field--full">
-					<label htmlFor="lv-reason">Reason for Leave</label>
-					<textarea id="lv-reason" className="lv-textarea" value={reason} onChange={(e) => setReason(e.target.value)}
-						rows={3} maxLength={2000} placeholder="Type reason or select a quick option below..." />
-					{errors.reason && <span className="lv-field-error">{errors.reason}</span>}
-
-					{/* Quick Preset Chips for Ease of Use */}
-					<div style={{ marginTop: 6 }}>
-						<span style={{ fontSize: "0.72rem", color: "var(--lv-text-faint)", fontWeight: 700 }}>Quick Presets:</span>
-						<div className="lv-quick-chips">
-							{REASON_PRESETS.map((preset) => (
-								<button type="button" key={preset} className="lv-quick-chip" onClick={() => handleQuickReason(preset)}>
-									+ {preset}
-								</button>
-							))}
-						</div>
-					</div>
 				</div>
 
 				<div className="lv-field">
@@ -346,16 +298,63 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 						value={contactAddress} onChange={(e) => setContactAddress(e.target.value)} />
 				</div>
 
-				{/* Step 4: Documents */}
-				<div className="lv-form-section-title">
-					<Paperclip size={16} /> Step 4: Supporting Documents
+				</section>
+
+				<section className="lv-apply__col" aria-labelledby="lv-step-2">
+				<h3 className="lv-form-section-title" id="lv-step-2">
+					<span className="lv-apply__step">2</span><Calendar size={16} /> Leave dates
+				</h3>
+
+				<div className="lv-field">
+					<div className="lv-date-step">
+						<DateRangeCalendar
+							fromDate={fromDate}
+							toDate={toDate}
+							onChange={({ from, to }) => { setFromDate(from); setToDate(to); }}
+						/>
+						{fromDate && toDate && (
+							<div className="lv-date-step__impact">
+								{totalDays !== null && <strong>{totalDays} day(s) of leave</strong>}
+								<LeaveImpact from={fromDate} to={toDate} me={me} holidays={holidays} ignoreApplicationId={editingApplication?.id} />
+							</div>
+						)}
+					</div>
+					{(errors.from_date || errors.to_date || dateProblem) && (
+						<span className="lv-field-error" role="alert">{errors.from_date || dateProblem || errors.to_date}</span>
+					)}
 				</div>
 
-				<div className="lv-field lv-field--full">
-					<label>Supporting Document (PDF, JPG, PNG — max 5 MB)</label>
+				</section>
+
+				<section className="lv-apply__col" aria-labelledby="lv-step-3">
+				<h3 className="lv-form-section-title" id="lv-step-3">
+					<span className="lv-apply__step">3</span><FileText size={16} /> Reason & declaration
+				</h3>
+
+				<div className="lv-field">
+					<label htmlFor="lv-reason">Reason for Leave</label>
+					<textarea id="lv-reason" className="lv-textarea" value={reason} onChange={(e) => setReason(e.target.value)}
+						rows={3} maxLength={2000} placeholder="Type reason or select a quick option below..." />
+					{errors.reason && <span className="lv-field-error">{errors.reason}</span>}
+
+					{/* Quick Preset Chips for Ease of Use */}
+					<div style={{ marginTop: 6 }}>
+						<span style={{ fontSize: "0.72rem", color: "var(--lv-text-faint)", fontWeight: 700 }}>Quick Presets:</span>
+						<div className="lv-quick-chips">
+							{REASON_PRESETS.map((preset) => (
+								<button type="button" key={preset} className="lv-quick-chip" onClick={() => handleQuickReason(preset)}>
+									+ {preset}
+								</button>
+							))}
+						</div>
+					</div>
+				</div>
+
+				<div className="lv-field">
+					<label><Paperclip size={14} style={{ color: "var(--lv-teal)", verticalAlign: "-2px" }} /> Supporting Document (PDF, JPG, PNG — max 5 MB)</label>
 					{!file ? (
 						<label className="lv-upload-zone">
-							<UploadCloud size={28} style={{ color: "var(--lv-teal)" }} />
+							<UploadCloud size={24} style={{ color: "var(--lv-teal)", flexShrink: 0 }} />
 							<div>
 								<strong style={{ fontSize: "0.9rem", color: "var(--lv-text)" }}>Click to browse file</strong>
 								<p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "var(--lv-text-faint)" }}>Attach medical certificate, flight ticket, or official document</p>
@@ -383,12 +382,8 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 					)}
 				</div>
 
-				{/* Step 5: Declaration */}
-				<div className="lv-form-section-title">
-					<ShieldCheck size={16} /> Step 5: Declaration
-				</div>
-
-				<div className="lv-field lv-field--full">
+				<div className="lv-field">
+					<span className="lv-apply__label"><ShieldCheck size={14} style={{ color: "var(--lv-teal)", verticalAlign: "-2px" }} /> Declaration</span>
 					<div className={`lv-policy-agree ${errors.policy ? "lv-policy-agree--error" : ""}`}>
 						<input
 							type="checkbox"
@@ -405,24 +400,26 @@ export default function LeaveApplicationForm({ me, toastRef, onSubmitted, editin
 					</div>
 					{errors.policy && <span className="lv-field-error">{errors.policy}</span>}
 				</div>
+				</section>
 			</div>
 
-			{totalDays !== null && !dateProblem && (
-				<div className="lv-day-count" style={{ marginTop: 22 }}>
-					<CheckCircle2 size={20} />
-					<span>
-						<span className="lv-day-count__n">{totalDays}</span> day(s) of leave will be applied for
-					</span>
-				</div>
-			)}
-
-			<div style={{ marginTop: 26, display: "flex", justifyContent: "flex-end", gap: 12 }}>
+			<div className="lv-apply__footer">
+				{totalDays !== null && !dateProblem ? (
+					<div className="lv-day-count">
+						<CheckCircle2 size={20} />
+						<span>
+							<span className="lv-day-count__n">{totalDays}</span> day(s) of leave will be applied for
+						</span>
+					</div>
+				) : <span className="lv-field-hint">Pick the leave type and dates to see how many days will be applied for.</span>}
+				<div className="lv-apply__actions">
 				<button type="button" className="lv-btn lv-btn--ghost lv-btn--lg" onClick={editingApplication ? onCancelEdit : reset}>
 					{editingApplication ? "Cancel Editing" : "Reset Form"}
 				</button>
 				<button type="button" className="lv-btn lv-btn--primary lv-btn--lg" onClick={submit} disabled={submitting}>
 					<Send size={18} /> {submitting ? "Submitting..." : editingApplication ? "Update & Resubmit Application" : "Submit Leave Application"}
 				</button>
+				</div>
 			</div>
 		</div>
 	);

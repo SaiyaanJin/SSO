@@ -39,7 +39,7 @@ test("leave calendar shows holiday names on their dates", async () => {
 	jest.useFakeTimers().setSystemTime(new Date("2027-03-15T06:00:00Z"));
 	try {
 		render(<LeaveCalendar me={{ employee_id: "1", role: "EMPLOYEE" }} />);
-		const label = await screen.findByText("Good Friday");
+		const label = await screen.findByTitle("Holiday: Good Friday"); // the banner names the next holiday too
 		expect(label.closest(".lv-calendar-cell")).toHaveTextContent(/^26/);
 		const off = [...document.querySelectorAll(".lv-calendar-cell--off:not(.lv-calendar-cell--outside) .lv-calendar-cell__date")].map((el) => Number(el.textContent));
 		// March 2027: Saturdays, Sundays, plus the 10th and 26th
@@ -155,7 +155,7 @@ test("casual leave is not drawn on weekends and holidays; other leave is", async
 	const event = (id, name, code) => ({ application_id: id, employee_id: id, employee_name: name, from_date: "2027-01-25", to_date: "2027-01-31", leave_type_code: code, is_pending: true });
 	leaveApi.getCalendar.mockResolvedValue({ events: [event("2", "Bob Roy", "CL"), event("3", "Eva Sen", "EL")] });
 	const { container } = renderCalendar("view=month&date=2027-01-15");
-	await screen.findByText("Republic Day");
+	await screen.findByTitle("Holiday: Republic Day");
 	await screen.findAllByRole("button", { name: /Bob Roy/ });
 	const daysOf = (name) => [...container.querySelectorAll(".lv-calendar-cell")]
 		.filter((c) => c.textContent.includes(name)).map((c) => parseInt(c.textContent, 10));
@@ -182,6 +182,19 @@ test("year view plans a bridge holiday; shortcuts switch views", async () => {
 	fireEvent.keyDown(document.body, { key: "ArrowRight" });
 	expect(await screen.findByRole("heading", { name: /July 2099/ })).toBeInTheDocument();
 	await waitFor(() => expect(leaveApi.getCalendar).toHaveBeenLastCalledWith({ from: "2099-06-28", to: "2099-08-08" }));
+});
+
+test.each([
+	["2027-04-15", "17 Apr", "26 Mar"], // April's grid starts on 28 March
+	["2027-09-15", null, "02 Oct"], // September's grid ends on 9 October
+])("month view suggests only that month's breaks (%s)", async (date, shown, hidden) => {
+	leaveApi.getHolidays.mockResolvedValue(["03-26", "04-19", "10-07", "10-08"].map((d) => ({ holiday_date: `2027-${d}`, name: `H${d}`, holiday_type: "General" })));
+	mockQuery = `view=month&date=${date}`;
+	const { container } = render(<LeaveCalendar holidaysOnly />);
+	await screen.findAllByText(/H0/);
+	const cards = () => [...container.querySelectorAll(".lv-hol-card__dates")].map((el) => el.textContent).join(" | ");
+	if (shown) await waitFor(() => expect(cards()).toContain(shown));
+	expect(cards()).not.toContain(hidden);
 });
 
 test("month steps stay on the next month", () => {

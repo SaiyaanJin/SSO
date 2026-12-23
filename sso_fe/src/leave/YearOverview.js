@@ -1,13 +1,13 @@
 import React, { useState } from "react";
 import { BreakSuggestions, breakKey } from "./HolidayHighlights";
-import { LongBreakKey, LongBreakOutlines } from "./LongBreaks";
+import { LongBreakOutlines } from "./LongBreaks";
 import { breaksOn, breakTooltip, holidayTooltip, isNonWorkingDay } from "./useHolidays";
 import { addDaysISO, addMonthsISO, buildMonthGrid, formatDateHuman, todayISO } from "./utils";
 
 const WEEKDAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const monthName = (date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { month: "long" });
 
-export default function YearOverview({ year, holidays, breaks, byDate, onOpenMonth, onPlan, holidaysOnly = false }) {
+export default function YearOverview({ year, holidays, breaks, byDate, onOpenMonth, onPlan }) {
 	const [focus, setFocus] = useState(null);
 	const from = `${year}-01-01`;
 	const to = `${year}-12-31`;
@@ -36,15 +36,8 @@ export default function YearOverview({ year, holidays, breaks, byDate, onOpenMon
 					)}
 				</section>
 				<section>
-					{holidaysOnly ? (
-						<BreakSuggestions breaks={breaks} from={from} to={to} holidays={holidays} heading={`Long breaks in ${year}`}
-							focus={focus} onFocus={setFocus} onOpenDate={onOpenMonth} />
-					) : (
-						<>
-							<h3>Long breaks in {year}</h3>
-							<LongBreakKey breaks={breaks} from={from} to={to} onPlan={onPlan} />
-						</>
-					)}
+					<BreakSuggestions breaks={breaks} from={from} to={to} holidays={holidays} heading={`Long breaks in ${year}`}
+						focus={focus} onFocus={setFocus} onOpenDate={onOpenMonth} onPlan={onPlan} />
 				</section>
 			</div>
 		</div>

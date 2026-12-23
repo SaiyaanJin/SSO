@@ -1819,7 +1819,7 @@ html[data-theme="dark"] .lv-hol .lv-calendar-weekday--off { color: #4ade80; }
 	animation-delay: calc(var(--i, 0) * 9ms);
 	transition: transform 180ms var(--lv-ease), box-shadow 180ms ease-out, opacity 200ms ease-out, background-color 180ms ease-out;
 }
-.lv-hol .lv-calendar-cell:not(.lv-calendar-cell--outside):hover {
+.lv-hol .lv-calendar-cell:not(.lv-calendar-cell--outside):not(.lv-calendar-cell--selected):hover {
 	z-index: 2; transform: translateY(-2px);
 	box-shadow: 0 10px 22px -12px rgba(15, 23, 42, 0.45), inset 0 0 0 1px var(--lv-border-bright);
 }
@@ -1880,7 +1880,7 @@ html[data-theme="dark"] .lv-hol .lv-calendar-festival { color: #fcd34d; }
 }
 .lv-hol-suggest__title svg { color: #f59e0b; }
 .lv-hol-suggest__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
-.lv-hol-suggest__list > li { animation: lv-fade-in-up 360ms var(--lv-ease) both; animation-delay: calc(var(--i, 0) * 50ms); }
+.lv-hol-suggest__list > li { position: relative; animation: lv-fade-in-up 360ms var(--lv-ease) both; animation-delay: calc(var(--i, 0) * 50ms); }
 .lv-hol-card {
 	position: relative; width: 100%; height: 100%; display: flex; align-items: center; gap: 14px;
 	padding: 14px 16px; border-radius: var(--lv-radius-sm); text-align: left; cursor: pointer;
@@ -1904,6 +1904,15 @@ html[data-theme="dark"] .lv-hol .lv-calendar-festival { color: #fcd34d; }
 }
 .lv-hol-card:active { transform: translateY(-1px); }
 .lv-hol-card--past { opacity: 0.55; }
+.lv-hol-card--plannable { padding-bottom: 50px; }
+.lv-hol-card__plan {
+	position: absolute; left: 74px; bottom: 14px; z-index: 1; border: none !important;
+	color: #ffffff; background: var(--lv-break-c); box-shadow: 0 6px 14px -8px var(--lv-break-c);
+	transition: transform 160ms var(--lv-ease), filter 160ms ease-out;
+}
+.lv-hol-card__plan:hover { background: var(--lv-break-c); filter: brightness(1.08); transform: translateY(-1px); }
+.lv-hol-card__plan:focus-visible { outline: 2px solid var(--lv-break-c); outline-offset: 2px; }
+@media (max-width: 640px) { .lv-hol-card__plan { left: 58px; bottom: 12px; } }
 .lv-hol-card__icon {
 	display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px;
 	color: #ffffff; background: linear-gradient(145deg, color-mix(in srgb, var(--lv-break-c) 75%, #ffffff), var(--lv-break-c));
@@ -1971,4 +1980,82 @@ html[data-theme="dark"] .lv-hol-card__score em.lv-hol-card__free { color: #4ade8
 
 @media (prefers-reduced-motion: reduce) {
 	.lv-hol *, .lv-hol *::before, .lv-hol *::after { animation: none !important; transition: none !important; }
+}
+
+/* -- Leave application: one screen, three columns ---------------------------- */
+
+.lv-apply { width: 100%; max-width: none; padding: 20px clamp(16px, 2vw, 26px) 0; }
+.lv-apply .lv-panel__head { margin-bottom: 12px; }
+.lv-apply__who { margin-bottom: 14px; padding: 10px 16px; gap: 6px 18px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.lv-apply__who .lv-ro-value { font-size: 0.84rem; margin-top: 1px; }
+.lv-apply__cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.lv-apply__col {
+	display: flex; flex-direction: column; gap: 14px; min-width: 0;
+	padding: 16px; border: 1px solid var(--lv-border); border-radius: var(--lv-radius);
+	background: var(--lv-surface); box-shadow: var(--lv-shadow-sm);
+	animation: lv-fade-in-up 320ms var(--lv-ease) backwards;
+	transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+.lv-apply__col:nth-child(2) { animation-delay: 60ms; }
+.lv-apply__col:nth-child(3) { animation-delay: 120ms; }
+.lv-apply__col:focus-within { border-color: var(--lv-border-bright); box-shadow: var(--lv-shadow); }
+.lv-apply .lv-form-section-title { margin: 0; font-family: var(--sso-font-display); font-size: 0.98rem; color: var(--lv-text); }
+.lv-apply__step {
+	display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+	font-size: 0.78rem; font-weight: 800; color: var(--sso-accent-ink); background: var(--lv-grad-primary);
+}
+.lv-apply .lv-form-section-title svg { color: var(--lv-teal); }
+.lv-apply__label { font-size: 0.83rem; font-weight: 750; color: var(--lv-text); }
+.lv-apply .lv-radio-group { gap: 8px; }
+.lv-apply .lv-radio-pill { flex: 1; justify-content: center; padding: 9px 10px; }
+.lv-apply .lv-date-step { flex-direction: column; gap: 12px; }
+.lv-apply .lv-daypicker { max-width: none; width: 100%; padding: 12px; box-shadow: none; }
+.lv-apply .lv-date-step__impact { flex: none; width: 100%; padding: 12px 14px; }
+.lv-apply .lv-quick-chips { gap: 6px; margin-top: 6px; }
+.lv-apply .lv-quick-chip { padding: 4px 10px; font-size: 0.72rem; }
+.lv-apply .lv-upload-zone { flex-direction: row; text-align: left; padding: 12px 14px; gap: 12px; border-radius: var(--lv-radius-sm); }
+.lv-apply .lv-policy-agree { padding: 10px 12px; }
+.lv-apply .lv-policy-agree label { font-size: 0.8rem; line-height: 1.45; }
+/* Totals and buttons stay in view at the bottom of the screen */
+.lv-apply__footer {
+	position: sticky; bottom: 0; z-index: 5;
+	display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px;
+	margin: 16px calc(-1 * clamp(16px, 2vw, 26px)) 0; padding: 14px clamp(16px, 2vw, 26px);
+	background: color-mix(in srgb, var(--lv-surface) 92%, transparent); backdrop-filter: blur(8px);
+	border-top: 1px solid var(--lv-border); border-radius: 0 0 var(--lv-radius) var(--lv-radius);
+}
+.lv-apply__footer .lv-day-count { padding: 8px 16px; }
+.lv-apply__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; }
+
+@media (max-width: 1180px) {
+	.lv-apply__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.lv-apply__col:nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+	.lv-apply__cols { grid-template-columns: minmax(0, 1fr); }
+	.lv-apply__who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	/* Phones scroll anyway; a pinned bar would cover too much of the screen */
+	.lv-apply__footer { position: static; backdrop-filter: none; }
+	.lv-apply__actions { width: 100%; flex-direction: column-reverse; }
+	.lv-apply__actions .lv-btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.lv-apply__col { animation: none; }
+}
+/* Laptop screens: tighter, so most of the form fits without scrolling */
+@media (min-width: 761px) and (max-height: 900px) {
+	.lv-apply { padding-top: 14px; }
+	.lv-apply .lv-panel__head { margin-bottom: 8px; }
+	.lv-apply__who { padding: 8px 14px; margin-bottom: 10px; }
+	.lv-apply__cols { gap: 12px; }
+	.lv-apply__col { padding: 12px 14px; gap: 10px; }
+	.lv-apply .lv-field { gap: 5px; }
+	.lv-apply .lv-select, .lv-apply .lv-input { height: 38px; }
+	.lv-apply .lv-daypicker { padding: 8px 10px; }
+	.lv-apply .lv-daypicker__head { margin-bottom: 4px; }
+	.lv-apply .lv-daypicker__day { height: 30px; }
+	.lv-apply .lv-radio-pill { padding: 7px 10px; }
+	.lv-apply .lv-textarea { min-height: 64px; }
+	.lv-apply__footer { margin-top: 10px; padding-top: 10px; padding-bottom: 10px; }
+	.lv-apply__footer .lv-btn--lg { height: 42px; }
 }

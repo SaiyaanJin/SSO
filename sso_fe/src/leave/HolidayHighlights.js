@@ -1,6 +1,6 @@
 import React from "react";
-import { CalendarHeart, Link2, PartyPopper, Plane, Sparkles, Sun, Trophy } from "lucide-react";
-import { findLongBreaks, isNonWorkingDay, listBreaks } from "./useHolidays";
+import { CalendarHeart, CalendarPlus, Link2, PartyPopper, Plane, Sparkles, Sun, Trophy } from "lucide-react";
+import { breakTooltip, findLongBreaks, isNonWorkingDay, listBreaks } from "./useHolidays";
 import { addDaysISO, formatDateCompact, formatDateHuman, todayISO } from "./utils";
 
 /** How each kind of break is shown on the holidays page. */
@@ -82,8 +82,9 @@ export function HolidayHero({ holidays, year, onOpenDate }) {
 	);
 }
 
-/** Cards for the breaks in from..to. Pointing at one lights it up on the calendar. */
-export function BreakSuggestions({ breaks, from, to, holidays, focus, onFocus, onOpenDate, heading = "Smart break suggestions" }) {
+/** Cards for the breaks in from..to. Pointing at one lights it up on the calendar.
+ * With onPlan, a break that needs leave still to come gets an Apply button. */
+export function BreakSuggestions({ breaks, from, to, holidays, focus, onFocus, onOpenDate, onPlan, heading = "Smart break suggestions" }) {
 	const items = listBreaks(breaks, from, to);
 	const today = todayISO();
 	if (items.length === 0) {
@@ -103,11 +104,12 @@ export function BreakSuggestions({ breaks, from, to, holidays, focus, onFocus, o
 					const past = b.to < today;
 					const dayList = [];
 					for (let d = b.from; d <= b.to; d = addDaysISO(d, 1)) dayList.push(d);
+					const canPlan = onPlan && b.leaveDays > 0 && b.leaveFrom >= today;
 					return (
-						<li key={key} style={{ "--i": i }}>
+						<li key={key} style={{ "--i": i }}
+							onMouseEnter={() => onFocus(key)} onMouseLeave={() => onFocus(null)}>
 							<button type="button"
-								className={`lv-hol-card lv-break--${b.kind} ${focus === key ? "lv-hol-card--focus" : ""} ${past ? "lv-hol-card--past" : ""}`}
-								onMouseEnter={() => onFocus(key)} onMouseLeave={() => onFocus(null)}
+								className={`lv-hol-card lv-break--${b.kind} ${focus === key ? "lv-hol-card--focus" : ""} ${past ? "lv-hol-card--past" : ""} ${canPlan ? "lv-hol-card--plannable" : ""}`}
 								onFocus={() => onFocus(key)} onBlur={() => onFocus(null)}
 								onClick={() => onOpenDate(b.from)}
 								aria-label={`${title}: ${formatDateHuman(b.from)} to ${formatDateHuman(b.to)}, ${b.days} days off${b.leaveDays ? `, ${plural(b.leaveDays, "day")} of leave` : ""}. Show on the calendar.`}>
@@ -137,6 +139,13 @@ export function BreakSuggestions({ breaks, from, to, holidays, focus, onFocus, o
 									<em className={b.leaveDays ? "" : "lv-hol-card__free"}>{b.leaveDays ? `${plural(b.leaveDays, "leave day")}` : "No leave needed"}</em>
 								</span>
 							</button>
+							{canPlan && (
+								<button type="button" className={`lv-plan-btn lv-hol-card__plan lv-break--${b.kind}`}
+									onFocus={() => onFocus(key)} onBlur={() => onFocus(null)}
+									onClick={() => onPlan({ from: b.leaveFrom, to: b.leaveTo })} aria-label={`Apply: ${breakTooltip(b)}`}>
+									<CalendarPlus size={13} aria-hidden="true" /> Apply for {plural(b.leaveDays, "day")}
+								</button>
+							)}
 						</li>
 					);
 				})}
